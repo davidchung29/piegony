@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pigeony</title><style>body{background:#11272b;color:#edf4df;font:18px monospace;padding:10vw}a{color:#d9f887}</style></head><body><h1>Pigeony</h1><p id="status">Checking the city…</p><script type="module">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pigeony</title><style>body{background:#18232d;color:#dce4e8;font:18px monospace;padding:10vw}a{color:#b8a9d9}</style></head><body><h1>Pigeony</h1><p id="status">Checking the city…</p><script type="module">
 try { const response=await fetch('tiles/manifest.json'); if(!response.ok)throw Error(); const city=await response.json(); if(!city.tiles)throw Error(); location.replace('./?pigeon=1&tier=low&spawn=esb&nosim=1&nopeds=1&lod16=0&life=0'); }
 catch { document.getElementById('status').textContent='City assets are missing. Run npm run assets from the project root, then refresh this page.'; }
 </script></body></html>
