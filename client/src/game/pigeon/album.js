@@ -21,7 +21,7 @@ export async function creditedPhoto(data,challenge) {
   const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;
   const ctx=canvas.getContext('2d');ctx.drawImage(bitmap,0,0);bitmap.close();
   const size=Math.max(12,Math.round(canvas.width/110));ctx.font=`${size}px sans-serif`;
-  const label=(challenge?`Piegony ${challenge.practice?'practice':'daily'} · ${challenge.day} · ${(challenge.elapsed/1000).toFixed(1)}s · `:'')+'Valdrada · © OpenStreetMap contributors';const w=ctx.measureText(label).width;
+  const label=(challenge?`Piegony ${challenge.practice?'practice':'daily'} · ${challenge.day} · ${(challenge.elapsed/1000).toFixed(1)}s · ${challenge.accepted===false?'Not accepted':'Correct'} · `:'')+'Valdrada · © OpenStreetMap contributors';let w=ctx.measureText(label).width;if(w>canvas.width-24){ctx.font=`${size*(canvas.width-24)/w}px sans-serif`;w=ctx.measureText(label).width;}
   ctx.fillStyle='rgba(14,22,31,.7)';ctx.fillRect(canvas.width-w-24,canvas.height-size-18,w+24,size+18);
   ctx.fillStyle='#fff';ctx.fillText(label,canvas.width-w-12,canvas.height-10);
   return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('PNG encoding failed')),'image/png'));

@@ -1,11 +1,11 @@
-import {dailyDefinition,dayKey,DailyRound,recoverRecord} from './dailyRules.js';
+import {dailyDefinition,dayKey,DailyRound,recoverRecord,revealedHints} from './dailyRules.js';
 import {findLandmark,judgePhoto} from './dailyJudge.js';
 export class DailyHunt {
   constructor(controller,streamer){
     this.c=controller;this.streamer=streamer;this.definition=dailyDefinition();this.phase='idle';this.originalSpawn={...controller.spawn};
     this.saved=this.read();this.round=null;
     this.panel=document.createElement('section');this.panel.className='pigeon-daily-panel';this.panel.hidden=true;
-    this.panel.innerHTML='<div class="daily-heading"><span class="pigeon-eyebrow">DAILY PHOTO HUNT</span><strong class="daily-clock">1:30</strong></div><p class="daily-clue"></p><p class="daily-feedback" role="status"></p><button class="daily-share" hidden>Copy result</button><button class="daily-retry" hidden>Practice again</button><button class="daily-leave">Back to free flight</button>';
+    this.panel.innerHTML='<div class="daily-heading"><span class="pigeon-eyebrow">DAILY PHOTO HUNT</span><strong class="daily-clock">1:30</strong></div><p class="daily-clue"></p><p class="daily-feedback" role="status" aria-live="polite"></p><div class="daily-hints" aria-live="polite" hidden></div><button class="daily-share" hidden>Copy result</button><button class="daily-retry" hidden>Practice again</button><button class="daily-leave">Back to free flight</button>';
     controller.ui.append(this.panel);
     this.button=document.createElement('button');this.button.className='pigeon-daily-start';this.button.disabled=true;this.button.textContent='Daily riddle · 1:30';
     controller.welcome.append(this.button);
@@ -44,12 +44,12 @@ export class DailyHunt {
     if(dayKey()!==this.definition.day){this.phase='idle';this.prepare();return;}
     Object.assign(this.c.physics.pos,this.startPose);Object.assign(this.c.physics.vel,{x:0,y:0,z:0});this.c.physics.grounded=true;this.c.physics.hold=0;this.c.physics.wasSpace=false;this.c.keys.clear();this.c.yaw=0;this.c.pitch=.22;this.c.cameraReady=false;this.c.update(0);
     this.button.disabled=true;await this.c.start();this.button.disabled=false;if(this.c.paused)return;
-    this.round=new DailyRound(this.definition,performance.now(),!!this.saved);this.phase='running';
+    this.round=new DailyRound(this.definition,performance.now(),!!this.saved);this.phase='running';this.hintCount=0;this.panel.querySelector('.daily-hints').hidden=true;this.panel.querySelector('.daily-hints').replaceChildren();this.panel.querySelector('.daily-feedback').removeAttribute('data-verdict');
     if(!this.round.practice)this.persist(this.round.record());
     this.panel.hidden=false;this.panel.classList.remove('daily-ended');
     this.panel.querySelector('.pigeon-eyebrow').textContent=`DAILY HUNT · ${this.definition.day}`;
     this.panel.querySelector('.daily-clue').textContent=this.definition.riddle;
-    this.panel.querySelector('.daily-feedback').textContent=(this.round.practice?'Practice · ':'')+'P to compose · Enter to submit. The clock never pauses.';
+    this.panel.querySelector('.daily-feedback').textContent=(this.round.practice?'Practice · ':'')+'Enter to take a photo · P to compose first. Hints arrive every 30 seconds.';
     this.panel.querySelector('.daily-share').hidden=true;this.panel.querySelector('.daily-retry').hidden=true;
     this.c.ui.querySelector('.pigeon-quality').disabled=true;this.button.hidden=true;this.tick();
   }
@@ -59,16 +59,19 @@ export class DailyHunt {
     const seconds=Math.ceil(this.round.remaining(performance.now())/1000);
     this.panel.querySelector('.daily-clock').textContent=`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;
     this.panel.classList.toggle('daily-urgent',seconds<=10);
-    if(this.round.tick(performance.now())==='lost')this.finish();
+    if(this.round.tick(performance.now())==='lost'){this.finish();return;}
+    const hints=revealedHints(this.round,performance.now());
+    if(hints.length>this.hintCount){const list=this.panel.querySelector('.daily-hints');list.hidden=false;list.replaceChildren();hints.forEach((text,i)=>{const p=document.createElement('p');p.textContent=`Hint ${i+1}: ${text}`;list.append(p);});this.hintCount=hints.length;if(!this.c.busy)this.c.toast(`Hint ${hints.length}: ${hints.at(-1)}`);}
   }
   submit(){
     if(this.phase!=='running')return null;
     const shutter=performance.now();
-    if(this.round.tick(shutter)!=='running'){this.finish();return {accepted:false};}
+    if(this.round.tick(shutter)!=='running'){this.finish();return {accepted:false,expired:true};}
     const result=judgePhoto(this.c.engine.camera,this.c.engine.scene,findLandmark(this.streamer,this.definition.key));
     this.round.submit(result.accepted,shutter);
-    if(result.accepted){const stamp={day:this.definition.day,answer:this.definition.answer,elapsed:this.round.elapsed,practice:this.round.practice};this.finish();return {...result,stamp};}
-    this.panel.querySelector('.daily-feedback').textContent=result.message;this.tick();return result;
+    const stamp={day:this.definition.day,answer:this.definition.answer,elapsed:shutter-this.round.started,practice:this.round.practice,accepted:result.accepted};
+    if(result.accepted){this.finish();this.panel.querySelector('.daily-feedback').dataset.verdict='correct';return {...result,stamp};}
+    const feedback=this.panel.querySelector('.daily-feedback');feedback.dataset.verdict='incorrect';feedback.textContent=`Photo ${this.round.attempts}: Not accepted — ${result.message}`;this.tick();return {...result,stamp};
   }
   finish(){
     if(this.phase!=='running')return;
@@ -80,7 +83,7 @@ export class DailyHunt {
     this.panel.querySelector('.daily-share').hidden=false;this.panel.querySelector('.daily-retry').hidden=false;
     this.button.hidden=false;this.button.textContent='Practice today’s hunt';this.c.ui.querySelector('.pigeon-quality').disabled=false;
     // Leave the first-person capture intact until its pixels have been saved.
-    if(record.status==='lost'&&this.c.photo)this.c.exitPhoto();
+    if(record.status==='lost'&&this.c.photo&&!this.c.busy)this.c.exitPhoto();
     if(!this.c.photo)this.c.pause();
   }
   leave(){

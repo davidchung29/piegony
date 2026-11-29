@@ -21,8 +21,10 @@ try{
   await page.keyboard.press('p');await page.waitForFunction(()=>window.__PIGEON.photo);
   const initial=await page.evaluate(()=>window.__PIGEON.daily.round.remaining(performance.now()));
   await page.waitForTimeout(1200);assert((await page.evaluate(()=>window.__PIGEON.daily.round.remaining(performance.now())))<initial-1000);
-  await page.evaluate(()=>{const c=window.__PIGEON;c.yaw=0;c.pitch=1.2;});await page.waitForTimeout(200);await page.keyboard.press('Enter');
+  await page.evaluate(()=>{const c=window.__PIGEON;c.exitPhoto();c.yaw=0;c.pitch=1.2;});await page.waitForTimeout(200);await page.keyboard.press('Enter');
   await page.waitForFunction(()=>window.__PIGEON.daily.round.attempts===1);console.log('WRONG SHOT',await page.evaluate(()=>({status:window.__PIGEON.daily.round.status,left:window.__PIGEON.daily.round.remaining(performance.now())})));assert.equal(await page.evaluate(()=>window.__PIGEON.daily.phase),'running');
+  await page.waitForFunction(()=>!window.__PIGEON.busy);assert.equal(await page.evaluate(()=>window.__PIGEON.photo),false);assert.match(await page.locator('.pigeon-toast').innerText(),/Photo taken.*not accepted.*Saved/);assert.match(await page.locator('.daily-feedback').innerText(),/Photo 1: Not accepted/);
+  await page.keyboard.press('p');await page.waitForFunction(()=>window.__PIGEON.photo);
   // Compose the real landmark from the assigned starting roof; no position teleport.
   await page.evaluate(()=>{
     const c=window.__PIGEON;let target;c.engine.scene.traverse(o=>{if(o.userData.landmarkKey===c.daily.definition.key)target=o;});
@@ -41,10 +43,11 @@ try{
  // Practice timeout must not overwrite the first daily win.
  await page.locator('.daily-retry').click();await page.waitForFunction(()=>window.__PIGEON.daily.phase==='ready');await page.locator('.pigeon-daily-start').click();
  assert(await page.evaluate(()=>window.__PIGEON.daily.round.practice));
+ for(const [elapsed,count] of [[30001,1],[60001,2]]){await page.evaluate(elapsed=>{const d=window.__PIGEON.daily;d.round.started=performance.now()-elapsed;d.round.deadline=d.round.started+90000;d.tick();},elapsed);assert.equal(await page.locator('.daily-hints p').count(),count);assert(await page.locator('.daily-hints').isVisible());}
  await page.evaluate(()=>{const c=window.__PIGEON;c.enterPhoto();c.daily.round.deadline=performance.now()-1;c.daily.tick();});
  assert.equal(await page.evaluate(()=>window.__PIGEON.daily.round.status),'lost');assert.equal(await page.evaluate(()=>window.__PIGEON.photo),false);
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(window.__PIGEON.daily.storageKey())).status),'won');
  await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.__PIGEON?.sceneReady);assert.equal(await page.evaluate(()=>window.__PIGEON.daily.saved.status),'won');
- await page.locator('.pigeon-album-button').click();await page.waitForSelector('.pigeon-photos article');assert.equal(await page.locator('.pigeon-photos article').count(),Number(process.env.PIGEON_DAILY_LAST_DAY||30)-27);
- assert.equal(errors.length,0);console.log('DAILY SMOKE PASSED: targets, wrong shot, pause/photo clocks, practice timeout, persistence, album');
+ await page.locator('.pigeon-album-button').click();await page.waitForSelector('.pigeon-photos article');assert.equal(await page.locator('.pigeon-photos article').count(),2*(Number(process.env.PIGEON_DAILY_LAST_DAY||30)-27));
+ assert.equal(errors.length,0);console.log('DAILY SMOKE PASSED: targets, wrong shot, direct Enter capture, verdicts, hints, pause/photo clocks, practice timeout, persistence, album');
 }finally{await browser.close();}
