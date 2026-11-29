@@ -31,10 +31,17 @@ export class DailyHunt {
   read(){try{const record=recoverRecord(JSON.parse(localStorage.getItem(this.storageKey())||'null'));if(record)localStorage.setItem(this.storageKey(),JSON.stringify(record));return record;}catch{return null;}}
   persist(record){try{localStorage.setItem(this.storageKey(),JSON.stringify(record));}catch{this.c.toast('Browser storage is unavailable; this result only lasts for this session.');}}
   refreshButton(){if(this.phase==='idle')this.button.textContent=this.saved?'Daily Challenge · Practice':'Daily Challenge · 1:30';}
-  prepare(){
+  async startDefault(){
+    if(!this.c.sceneReady||this.c.busy||this.phase==='preparing')return;
+    try{await this.c.engine.renderer.domElement.requestPointerLock();this.prepare({autoStart:true});}
+    catch{this.c.toast('Click Daily Challenge to start the hunt.');}
+  }
+  prepare({autoStart=false}={}){
     if(!this.c.sceneReady||this.c.busy||this.phase==='running'||this.phase==='preparing')return;
     this.closeResult();this.definition=dailyDefinition();this.saved=this.read();this.round=null;this.phase='preparing';this.prepareAt=performance.now();
-    const c=this.c; if(c.photo)c.exitPhoto();c.pause();this.panel.hidden=true;
+    const c=this.c;c.mode='daily';if(c.photo)c.exitPhoto();
+    if(autoStart){c.paused=true;c.keys.clear();c.welcome.hidden=false;}else c.pause();
+    this.autoStart=autoStart;this.panel.hidden=true;
     this.button.disabled=true;this.button.textContent='Loading today’s starting perch…';c.ui.querySelector('.pigeon-start').disabled=true;
     // A fixed nearby roof keeps every landmark close to its target.
     const [x,z]=this.definition.center,[dx,dz]=this.definition.offset;c.spawn={x:x+dx,z:z+dz,y:100,yaw:0};c.reset();c.yaw=0;c.pitch=.22;c.engine.sky?.apply('day');c.engine.wake?.();
@@ -45,6 +52,7 @@ export class DailyHunt {
       this.startPose={...this.c.physics.pos};
       this.phase='ready';this.button.disabled=false;this.button.textContent=this.saved?'Reveal riddle · start practice':'Reveal riddle · start 1:30';
       this.c.ui.querySelector('.pigeon-start').disabled=false;
+      if(this.autoStart&&document.pointerLockElement===this.c.engine.renderer.domElement&&!document.hidden){this.autoStart=false;void this.begin();}
     }
   }
   async begin(){
@@ -107,7 +115,7 @@ export class DailyHunt {
   }
   closeResult(){if(this.c.busy)return;if(this.dialog.open)this.dialog.close();if(this.phase==='result')this.panel.hidden=false;}
   leave(){
-    this.closeResult();
+    this.closeResult();this.autoStart=false;this.c.mode='free';
     if(this.phase==='running'){this.round.status='lost';this.finish();}
     this.phase='idle';this.round=null;this.panel.hidden=true;this.button.hidden=false;this.button.disabled=false;
     this.c.ui.querySelector('.pigeon-quality').disabled=false;this.c.ui.querySelector('.pigeon-start').disabled=false;

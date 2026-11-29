@@ -11,10 +11,13 @@ try{
  for(let day=28;day<=Number(process.env.PIGEON_DAILY_LAST_DAY||30);day++){
   await page.clock.setFixedTime(new Date(`2026-11-${day}T18:00:00Z`));
   if(day!==28)await page.evaluate(()=>window.__PIGEON.daily.leave());
-  await page.locator('.pigeon-daily-start').click();
-  await page.waitForFunction(()=>window.__PIGEON.daily.phase==='ready');
-  assert.equal(await page.locator('.pigeon-daily-panel').isVisible(),false);
-  await page.locator('.pigeon-daily-start').click();await page.waitForFunction(()=>window.__PIGEON.daily.phase==='running');
+  if(day===28&&process.env.PIGEON_CANVAS_START){await page.mouse.click(1000,650);}else{
+    await page.locator('.pigeon-daily-start').click();
+    await page.waitForFunction(()=>window.__PIGEON.daily.phase==='ready');
+    assert.equal(await page.locator('.pigeon-daily-panel').isVisible(),false);
+    await page.locator('.pigeon-daily-start').click();
+  }
+  await page.waitForFunction(()=>window.__PIGEON.daily.phase==='running');
   assert.equal(await page.evaluate(()=>window.__PIGEON.daily.round.deadline-window.__PIGEON.daily.round.started),90000);
   assert((await page.evaluate(()=>{const c=window.__PIGEON,[x,z]=c.daily.definition.center;return Math.hypot(c.pos.x-x,c.pos.z-z);}))<=150.01);
   console.log('ROUND',await page.evaluate(()=>({key:window.__PIGEON.daily.definition.key,start:{...window.__PIGEON.pos}})));
@@ -53,5 +56,8 @@ try{
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(window.__PIGEON.daily.storageKey())).status),'won');
  await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.__PIGEON?.sceneReady);assert.equal(await page.evaluate(()=>window.__PIGEON.daily.saved.status),'won');
  await page.locator('.pigeon-album-button').click();await page.waitForSelector('.pigeon-photos article');assert.equal(await page.locator('.pigeon-photos article').count(),2*(Number(process.env.PIGEON_DAILY_LAST_DAY||30)-27));
+ await page.evaluate(()=>window.__PIGEON.closeAlbum());await page.locator('.pigeon-start').click();await page.waitForFunction(()=>!window.__PIGEON.paused);
+ await page.evaluate(()=>window.__PIGEON.pause());await page.mouse.click(1000,650);await page.waitForFunction(()=>!window.__PIGEON.paused);
+ assert.equal(await page.evaluate(()=>window.__PIGEON.mode),'free');assert.equal(await page.evaluate(()=>window.__PIGEON.daily.phase),'idle');
  assert.equal(errors.length,0);console.log('DAILY SMOKE PASSED: targets, wrong shot, direct Enter capture, verdicts, hints, pause/photo clocks, practice timeout, persistence, album');
 }finally{await browser.close();}

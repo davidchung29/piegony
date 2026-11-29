@@ -13,12 +13,12 @@ export class PigeonController {
     this.engine=engine;this.world=pigeonWorld(streamer);this.spawn={...spawn};
     this.physics=new PigeonPhysics(spawn);this.pos=new THREE.Vector3(spawn.x,spawn.y,spawn.z);this.vel=new THREE.Vector3();
     this.yaw=spawn.yaw||0;this.pitch=.22;this.keys=new Set();this.accumulator=0;this.time=0;this.ready=false;this.sceneReady=false;this.loadingSince=performance.now();
-    this.photo=false;this.busy=false;this.paused=true;this.album=false;this.cameraReady=false;this.urls=[];
+    this.mode='daily';this.photo=false;this.busy=false;this.paused=true;this.album=false;this.cameraReady=false;this.urls=[];
     this.avatar=createPigeon();engine.scene.add(this.avatar);
     this.abort=new AbortController();const signal=this.abort.signal;
     this.ui=document.createElement('div');this.ui.className='pigeon-ui';
     this.ui.innerHTML=`<header class="pigeon-header"><div class="pigeon-brand"><svg class="pigeon-mark" viewBox="0 0 32 32" role="img" aria-label="Pigeon in side profile" shape-rendering="crispEdges"><path fill="#aabbbd" d="M9 4h11v2h4v5h2v8h-4v5h3v6H5v-6h4v-5H6V9h3z"/><path fill="#dce8dd" d="M10 5h10v2h3v4H12v5H8v-6h2z"/><path fill="#71858e" d="M12 16h12v4h-4v5h4v4H7v-5h5z"/><path fill="#7dd5a2" d="M9 21h11v3h-3v3H8v-3h1z"/><path fill="#cad7c1" d="M24 12h3v2h4v2h-4v2h-3z"/><path fill="#f0bc6b" d="M18 10h4v4h-4z"/><path fill="#10231b" d="M20 11h2v2h-2z"/></svg><div><strong>Pigeony</strong></div></div><div class="pigeon-actions"><label>Graphics <select class="pigeon-quality" aria-label="Graphics quality"><option value="balanced">Balanced</option><option value="performance">Performance</option><option value="detailed">Detailed</option></select></label><button class="pigeon-album-button">Photo album <span>↗</span></button></div></header>
-      <div class="pigeon-crosshair"></div><div class="pigeon-viewfinder" hidden><span>THROUGH THE PIGEON'S EYES</span><i></i><p>Mouse to compose · Enter to take photo · Esc to cancel</p></div>
+      <div class="pigeon-viewfinder" hidden><span>THROUGH THE PIGEON'S EYES</span><i></i><p>Mouse to compose · Enter to take photo · Esc to cancel</p></div>
       <section class="pigeon-welcome" aria-label="Choose a game mode"><button class="pigeon-start" disabled>Preparing the city…</button><p class="pigeon-loading-status" role="status">Loading rooftops and preparing the first frame. This can take a minute.</p><a class="pigeon-light" hidden>Try a lighter scene ↗</a><small>WASD to move · Hold Space to fly · P to photograph</small></section>
       <footer class="pigeon-footer"><div class="pigeon-telemetry"><dl aria-label="Position telemetry"><div><dt>LAT</dt><dd class="pigeon-latitude">—</dd></div><div><dt>LON</dt><dd class="pigeon-longitude">—</dd></div><div><dt>ALT</dt><dd class="pigeon-altitude">—</dd></div></dl><small class="pigeon-performance" hidden></small></div><nav><span><kbd>W A S D</kbd> Move</span><span><kbd>SPACE</kbd> Hop / hold to fly</span><span><kbd>P</kbd> Camera</span><span><kbd>R</kbd> Reset</span></nav></footer>
       <div class="pigeon-toast" role="status"></div><section class="pigeon-gallery" hidden><header><div><span class="pigeon-eyebrow">YOUR VIEW OF THE CITY</span><h2>Field notes</h2><p>Saved in this browser. Download your favorites to keep them.</p></div><button class="pigeon-close">Back to the city ×</button></header><div class="pigeon-photos"></div></section>
@@ -29,10 +29,15 @@ export class PigeonController {
     this.engine.onPresented=()=>this.presented();
     const light=new URL(location.href); for(const [key,value] of Object.entries({nodress:1,tw:0,hero:0,near:350,pr:.8,pc26:0}))light.searchParams.set(key,value);
     this.ui.querySelector('.pigeon-light').href=light.href;
-    this.ui.querySelector('.pigeon-start').onclick=()=>this.start();
+    this.ui.querySelector('.pigeon-start').onclick=()=>{if(this.daily.phase!=='running')this.mode='free';void this.start();};
     this.ui.querySelector('.pigeon-album-button').onclick=()=>this.openAlbum();
     this.ui.querySelector('.pigeon-close').onclick=()=>this.closeAlbum();
-    engine.renderer.domElement.addEventListener('click',()=>{if(!this.album)this.start();},{signal});
+    engine.renderer.domElement.addEventListener('click',()=>{
+      if(this.album||this.busy||this.daily.dialog.open||!this.paused)return;
+      if(this.mode==='free'||this.daily.phase==='running')void this.start();
+      else if(this.daily.phase==='ready')void this.daily.begin();
+      else void this.daily.startDefault();
+    },{signal});
     addEventListener('keydown',e=>this.key(e),{signal});
     addEventListener('keyup',e=>this.keys.delete(e.code),{signal});
     addEventListener('blur',()=>this.pause(),{signal});
@@ -60,10 +65,10 @@ export class PigeonController {
   get frozen(){return !this.sceneReady||this.paused||this.photo||this.album;}
   async start(){
     if(!this.sceneReady||!this.ready||this.engine.holdDraw){this.toast('The city is still loading. Try again in a moment.');return;}
-    try{await this.engine.renderer.domElement.requestPointerLock();this.paused=false;this.welcome.hidden=true;this.engine.wake?.();}
+    try{if(document.pointerLockElement!==this.engine.renderer.domElement)await this.engine.renderer.domElement.requestPointerLock();this.paused=false;this.welcome.hidden=true;this.engine.wake?.();}
     catch{this.toast('Click the city to enable mouse look.');}
   }
-  pause(){if(document.pointerLockElement)document.exitPointerLock();this.keys.clear();this.paused=true;if(!this.album&&!this.photo){this.welcome.hidden=this.daily?.phase==='result';if(this.sceneReady)this.ui.querySelector('.pigeon-start').innerHTML=this.daily?.phase==='running'?'Resume challenge <span>↗</span>':'Free Flight <span>↗</span>';}}
+  pause(){if(this.daily)this.daily.autoStart=false;if(document.pointerLockElement)document.exitPointerLock();this.keys.clear();this.paused=true;if(!this.album&&!this.photo){this.welcome.hidden=this.daily?.phase==='result';if(this.sceneReady)this.ui.querySelector('.pigeon-start').innerHTML=this.daily?.phase==='running'?'Resume challenge <span>↗</span>':'Free Flight <span>↗</span>';}}
   key(e){
     if(this.daily?.dialog.open)return;
     if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable)return;
