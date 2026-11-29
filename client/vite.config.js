@@ -38,5 +38,5 @@ export default defineConfig({
     forwardConsole: process.env.NYC_NOHMR === '1' ? false : undefined,
     fs: { allow: [path.resolve(here, '..')] },
   },
-  build: { chunkSizeWarningLimit: 1200 },
+  build: { chunkSizeWarningLimit: 1200, rollupOptions: { input: { city: path.resolve(here, 'index.html'), pigeon: path.resolve(here, 'pigeon.html') } } },
 });

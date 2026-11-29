@@ -51,7 +51,7 @@ function showIf(mesh, k) {
 if (typeof window !== 'undefined') window.__DC29 = (on) => { DC.on = !!on; DC.ver++; return DC.on; };   // every pool re-compacts
 const PAD_MAIN = 4;                            // metres added to every sphere vs the view frustum
 const PAD_SHADOW = 14;                         // vs the near shadow box (recomputed only every 8 m)
-const MIN_PX = 0.5;                            // drop instances whose whole sphere is under half a pixel
+const MIN_PX = Q0.has('pigeon') ? Math.max(.5, Number(Q0.get('pminpx')) || .5) : .5;                            // drop instances whose whole sphere is under half a pixel
 
 const CAPS = {
   // TC13 (docs/notes/canopy-r13.md): the compiler now plants BACKYARD trees in
@@ -831,7 +831,8 @@ export class Instancer {
     camera.updateMatrixWorld();
     const moved = camera.position.distanceToSquared(this._camPos) > 1.0 || 1 - Math.abs(camera.quaternion.dot(this._camQ)) > 6e-5;
     if (moved) { this._camPos.copy(camera.position); this._camQ.copy(camera.quaternion); planesFrom(camera, _pl); }
-    const H = typeof innerHeight === 'number' ? innerHeight : 1080;
+    const H = (typeof innerHeight === 'number' ? innerHeight : 1080) * (Q0.has('pigeon') ? (this.engine?.renderer.getPixelRatio() || 1) : 1);
+    if (this._cullHeight !== H) { this._cullHeight = H; for (const pool of this.pools.values()) pool.dirty = true; }
     const minAng = MIN_PX / (H / (2 * Math.tan((camera.fov * Math.PI) / 360)));
     const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
     let mainInst = 0, shadowInst = 0;

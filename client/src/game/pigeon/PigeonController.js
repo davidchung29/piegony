@@ -1,0 +1,149 @@
+import * as THREE from 'three';
+import { PigeonPhysics, STEP } from './physics.js';
+import { createPigeon } from './avatar.js';
+import { pigeonWorld } from './world.js';
+import { savePhoto, listPhotos, deletePhoto, creditedPhoto } from './album.js';
+import './pigeon.css';
+import { attachPerformance } from './adaptive.js';
+
+export class PigeonController {
+  constructor({engine,streamer},spawn) {
+    this.engine=engine;this.world=pigeonWorld(streamer);this.spawn={...spawn};
+    this.physics=new PigeonPhysics(spawn);this.pos=new THREE.Vector3(spawn.x,spawn.y,spawn.z);this.vel=new THREE.Vector3();
+    this.yaw=spawn.yaw||0;this.pitch=.22;this.keys=new Set();this.accumulator=0;this.time=0;this.ready=false;this.sceneReady=false;this.loadingSince=performance.now();
+    this.photo=false;this.busy=false;this.paused=true;this.album=false;this.cameraReady=false;this.urls=[];
+    this.avatar=createPigeon();engine.scene.add(this.avatar);
+    this.abort=new AbortController();const signal=this.abort.signal;
+    this.ui=document.createElement('div');this.ui.className='pigeon-ui';
+    this.ui.innerHTML=`<header class="pigeon-header"><div class="pigeon-brand"><span class="pigeon-mark">◈</span><div><strong>PIGEON / NYC</strong><small>A different point of view.</small></div></div><div class="pigeon-actions"><label>Graphics <select class="pigeon-quality" aria-label="Graphics quality"><option value="balanced">Balanced</option><option value="performance">Performance</option><option value="detailed">Detailed</option></select></label><button class="pigeon-album-button">Photo album <span>↗</span></button></div></header>
+      <div class="pigeon-crosshair"></div><div class="pigeon-viewfinder" hidden><span>THROUGH THE PIGEON'S EYES</span><i></i><p>Mouse to compose · Enter to take photo · Esc to cancel</p></div>
+      <section class="pigeon-welcome"><span class="pigeon-eyebrow">NEW YORK, FROM UP HERE</span><h1>A little bird.<br>A very big city.</h1><p>Find a rooftop. Follow a street.<br>Bring back a different view of New York.</p><button class="pigeon-start" disabled>Preparing the city…</button><p class="pigeon-loading-status" role="status">Loading rooftops and preparing the first frame. This can take a minute.</p><a class="pigeon-light" hidden>Try a lighter scene ↗</a><small>WASD to move · Hold Space to fly · P to photograph</small></section>
+      <footer class="pigeon-footer"><div><span class="pigeon-state">LOADING CITY</span><strong class="pigeon-altitude">—</strong><small class="pigeon-performance"></small></div><nav><span><kbd>W A S D</kbd> Move</span><span><kbd>SPACE</kbd> Hop / hold to fly</span><span><kbd>P</kbd> Camera</span><span><kbd>R</kbd> Reset</span></nav></footer>
+      <div class="pigeon-toast" role="status"></div><section class="pigeon-gallery" hidden><header><div><span class="pigeon-eyebrow">YOUR VIEW OF THE CITY</span><h2>Field notes</h2><p>Saved in this browser. Download your favorites to keep them.</p></div><button class="pigeon-close">Back to the city ×</button></header><div class="pigeon-photos"></div></section>
+      <a class="pigeon-credit" href="https://github.com/mkturkcan/valdrada" target="_blank" rel="noreferrer">City by Valdrada · © OpenStreetMap contributors</a>`;
+    document.body.append(this.ui);document.body.classList.add('pigeon-game');
+    this.welcome=this.ui.querySelector('.pigeon-welcome');this.finder=this.ui.querySelector('.pigeon-viewfinder');
+    this.engine.onPresented=()=>this.presented();
+    const light=new URL(location.href); for(const [key,value] of Object.entries({nodress:1,tw:0,hero:0,near:350,pr:.8,pc26:0}))light.searchParams.set(key,value);
+    this.ui.querySelector('.pigeon-light').href=light.href;
+    this.ui.querySelector('.pigeon-start').onclick=()=>this.start();
+    this.ui.querySelector('.pigeon-album-button').onclick=()=>this.openAlbum();
+    this.ui.querySelector('.pigeon-close').onclick=()=>this.closeAlbum();
+    engine.renderer.domElement.addEventListener('click',()=>{if(!this.album)this.start();},{signal});
+    addEventListener('keydown',e=>this.key(e),{signal});
+    addEventListener('keyup',e=>this.keys.delete(e.code),{signal});
+    addEventListener('blur',()=>this.pause(),{signal});
+    document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&!this.photo&&!this.album)this.pause();},{signal});
+    addEventListener('mousemove',e=>{
+      if(document.pointerLockElement!==engine.renderer.domElement||this.busy||this.paused||this.album)return;
+      this.yaw-=e.movementX*.0023;this.pitch=THREE.MathUtils.clamp(this.pitch+e.movementY*.0023,-1.25,1.25);
+    },{signal});
+    const quality=this.ui.querySelector('.pigeon-quality');quality.value=new URLSearchParams(location.search).get('pquality')||'performance';
+    quality.onchange=()=>{const url=new URL(location.href);url.searchParams.set('pquality',quality.value);location.assign(url.href);};
+    this.stopPerformance=attachPerformance(this);
+    this.hudAt=0;
+    window.__PIGEON=this;
+  }
+  presented(){
+    if(!this.ready||this.sceneReady)return;
+    this.sceneReady=true;
+    // The game owns its loading overlay; neighboring tile count is not a render-readiness signal.
+    const loading=document.getElementById('loading');if(loading)loading.style.display='none';
+    const button=this.ui.querySelector('.pigeon-start');button.disabled=false;button.innerHTML='Take flight <span>↗</span>';
+    this.ui.querySelector('.pigeon-loading-status').hidden=true;
+    this.ui.querySelector('.pigeon-light').hidden=true;
+  }
+  get frozen(){return !this.sceneReady||this.paused||this.photo||this.album;}
+  async start(){
+    if(!this.sceneReady||!this.ready||this.engine.holdDraw){this.toast('The city is still loading. Try again in a moment.');return;}
+    try{await this.engine.renderer.domElement.requestPointerLock();this.paused=false;this.welcome.hidden=true;this.engine.wake?.();}
+    catch{this.toast('Click the city to enable mouse look.');}
+  }
+  pause(){if(document.pointerLockElement)document.exitPointerLock();this.keys.clear();this.paused=true;if(!this.album&&!this.photo){this.welcome.hidden=false;if(this.sceneReady)this.ui.querySelector('.pigeon-start').innerHTML='Continue exploring <span>↗</span>';}}
+  key(e){
+    if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable)return;
+    if(['Space','KeyP','Enter','Escape','KeyR','KeyA','KeyD','KeyW','KeyS'].includes(e.code))e.preventDefault();
+    if(e.repeat)return;
+    if(e.code==='Escape'){if(this.busy)return;if(this.album)this.closeAlbum();else if(this.photo)this.exitPhoto();else this.pause();return;}
+    if(e.code==='KeyP'&&!this.frozen){this.enterPhoto();return;}
+    if(e.code==='Enter'&&this.photo&&!this.busy){void this.capture();return;}
+    if(this.frozen)return;
+    if(e.code==='KeyR'){this.reset();return;}
+    this.keys.add(e.code);
+  }
+  enterPhoto(){this.photo=true;this.keys.clear();this.finder.hidden=false;this.avatar.visible=false;this.ui.classList.add('is-photo');this.engine.resetTemporal?.();}
+  exitPhoto(){this.photo=false;this.finder.hidden=true;this.avatar.visible=true;this.ui.classList.remove('is-photo');this.cameraReady=false;this.engine.resetTemporal?.();if(!document.pointerLockElement)this.pause();}
+  async capture(){
+    this.busy=true;this.toast('Developing your photograph…');
+    try{
+      const image=await this.engine.capture('image/png');
+      const blob=await creditedPhoto(image);
+      await savePhoto({id:crypto.randomUUID(),created:Date.now(),position:{...this.physics.pos},yaw:this.yaw,pitch:this.pitch,blob});
+      this.exitPhoto();this.toast('Photo saved to your album.');
+    }catch(error){console.error('Photo failed',error);this.toast('Could not save photo. Press Enter to retry, or Esc to cancel.');}
+    finally{this.busy=false;}
+  }
+  reset(){Object.assign(this.physics.pos,this.spawn);Object.assign(this.physics.vel,{x:0,y:0,z:0});this.physics.grounded=false;this.physics.wasSpace=false;this.physics.hold=0;this.physics.state='falling';this.keys.clear();this.ready=false;this.cameraReady=false;this.engine.resetTemporal?.();this.toast('Back to your starting perch.');}
+  toast(message){const el=this.ui.querySelector('.pigeon-toast');el.textContent=message;el.classList.add('visible');clearTimeout(this.toastTimer);this.toastTimer=setTimeout(()=>el.classList.remove('visible'),4000);}
+  async openAlbum(){
+    if(this.busy)return;
+    if(this.photo)this.exitPhoto();this.album=true;this.paused=true;this.keys.clear();document.exitPointerLock?.();this.welcome.hidden=true;
+    this.ui.querySelector('.pigeon-gallery').hidden=false;const grid=this.ui.querySelector('.pigeon-photos');grid.replaceChildren();this.revokeUrls();
+    try{
+      const photos=(await listPhotos()).sort((a,b)=>b.created-a.created);
+      if(!this.album)return;
+      if(!photos.length){grid.innerHTML='<div class="pigeon-empty"><span>↗</span><h3>The city is your subject.</h3><p>Press P to find your frame, then Enter to save your first photograph.</p></div>';return;}
+      for(const photo of photos){
+        const url=URL.createObjectURL(photo.blob);this.urls.push(url);const card=document.createElement('article');const img=document.createElement('img');img.src=url;img.alt='New York photographed from the pigeon’s point of view';
+        const info=document.createElement('div'),label=document.createElement('span');label.textContent=new Date(photo.created).toLocaleString();
+        const download=document.createElement('a');download.href=url;download.download=`pigeon-nyc-${photo.created}.png`;download.textContent='Download ↗';
+        const remove=document.createElement('button');remove.textContent='Delete';remove.onclick=async()=>{try{await deletePhoto(photo.id);card.remove();URL.revokeObjectURL(url);}catch{this.toast('Could not delete photo.');}};
+        info.append(label,download,remove);card.append(img,info);grid.append(card);
+      }
+    }catch{grid.textContent='Photo storage is unavailable. Allow browser storage and try again.';}
+  }
+  revokeUrls(){this.urls.forEach(url=>URL.revokeObjectURL(url));this.urls=[];}
+  closeAlbum(){this.album=false;this.ui.querySelector('.pigeon-gallery').hidden=true;this.revokeUrls();this.pause();}
+  update(dt){
+    if(!this.sceneReady){
+      this.ui.querySelector('.pigeon-loading-status').textContent=this.ready?'Preparing the city lighting…':'Loading your starting rooftop…';
+      if(performance.now()-this.loadingSince>20000)this.ui.querySelector('.pigeon-light').hidden=false;
+    }
+    this.time+=this.frozen?0:dt;
+    if(!this.ready&&this.world.loaded(this.physics.pos.x,this.physics.pos.z)){
+      const perch=this.spawn.landmark ? this.world.perch(this.spawn.landmark) : null;
+      if(perch){Object.assign(this.physics.pos,perch);Object.assign(this.spawn,perch);}
+      const ground=this.spawn.landmark ? (perch?.y ?? null) : this.world.support(this.physics.pos.x,this.physics.pos.z,1000);
+      if(ground!==null){this.physics.pos.y=ground;this.physics.grounded=true;this.physics.state='grounded';this.ready=true;}
+    }
+    const input={space:this.keys.has('Space'),forward:Number(this.keys.has('KeyW'))-Number(this.keys.has('KeyS')),right:Number(this.keys.has('KeyD'))-Number(this.keys.has('KeyA')),yaw:this.yaw};
+    if(this.ready&&!this.frozen){
+      this.accumulator+=Math.min(dt,.1);
+      while(this.accumulator>=STEP){this.physics.step(STEP,input,this.world);this.accumulator-=STEP;}
+      if(this.physics.pos.y < -8)this.reset();
+    }else this.accumulator=0;
+    this.pos.set(this.physics.pos.x,this.physics.pos.y,this.physics.pos.z);this.vel.set(this.physics.vel.x,this.physics.vel.y,this.physics.vel.z);
+    this.avatar.position.copy(this.pos);const horizontal=Math.hypot(this.vel.x,this.vel.z);
+    if(horizontal>.15){const heading=Math.atan2(-this.vel.x,-this.vel.z);this.avatar.rotation.y+=Math.atan2(Math.sin(heading-this.avatar.rotation.y),Math.cos(heading-this.avatar.rotation.y))*Math.min(1,dt*8);}
+    this.avatar.userData.animate(this.time,this.physics.state,horizontal,input.right);
+    const camera=this.engine.camera, target=this.pos.clone().add(new THREE.Vector3(0,.55,0));
+    const look=new THREE.Vector3(-Math.sin(this.yaw)*Math.cos(this.pitch),-Math.sin(this.pitch),-Math.cos(this.yaw)*Math.cos(this.pitch));
+    if(this.photo){camera.position.copy(target);camera.lookAt(target.clone().add(look));}
+    else{
+      const desired=target.clone().addScaledVector(look,-3.8);desired.y+=.55;
+      const safe=this.world.camera(target,desired);
+      if(!this.cameraReady){camera.position.copy(safe);this.cameraReady=true;}else camera.position.lerp(safe,1-Math.exp(-12*dt));
+      // Recheck the smoothed position, which can otherwise remain behind a wall.
+      camera.position.copy(this.world.camera(target,camera.position));camera.lookAt(target);
+    }
+    this.ui.querySelector('.pigeon-state').textContent=!this.sceneReady?'LOADING CITY':this.photo?'PHOTO MODE':this.paused?'READY WHEN YOU ARE':this.physics.state.toUpperCase();
+    if(performance.now()>=this.hudAt){
+    this.hudAt=performance.now()+250;
+    const ground=this.world.support(this.pos.x,this.pos.z,this.pos.y+.1);
+    this.ui.querySelector('.pigeon-altitude').textContent=`${Math.max(0,this.pos.y-(ground??0)).toFixed(0)} m above perch`;
+    }
+    return this.pos;
+  }
+  speedText(){return `${Math.hypot(this.vel.x,this.vel.z).toFixed(1)} m/s`;}
+  dispose(){this.stopPerformance?.();this.engine.onPresented=null;this.abort.abort();clearTimeout(this.toastTimer);this.revokeUrls();this.ui.remove();this.engine.scene.remove(this.avatar);this.avatar.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});document.body.classList.remove('pigeon-game');}
+}

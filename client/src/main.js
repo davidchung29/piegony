@@ -1,3 +1,4 @@
+import './game/pigeon/presets.js';
 // ==== R1B tiers (client/src/lod/tiers.js, client/public/data/tiers.json): ?tier=low|medium|high|cinematic expands to its
 // flags before any module reads the URL; this import stays first
 import './lod/tiers.js';
@@ -120,7 +121,7 @@ streamer.onTile(
 
 // ---------- camera control: fly (debug/shots) or player
 let controller = null;
-const spawnName = Q.get('spawn') || 'columbia';
+const spawnName = Q.get('spawn') || (Q.has('pigeon') ? 'esb' : 'columbia');
 const spawn = SPAWNS[spawnName] || SPAWNS.columbia;
 let px = Number(Q.get('x') ?? spawn[0]);
 let pz = Number(Q.get('z') ?? spawn[1]);
@@ -452,6 +453,9 @@ if (isRecord || Q.get('hud') === '0') document.getElementById('hud').style.displ
 
 async function boot() {
   bootMark('boot start');
+  // Request gameplay dependencies before tile downloads occupy the connection queue.
+  const pigeonModule = Q.has('pigeon') ? import('./game/pigeon/PigeonController.js') : null;
+  const weatherModule = import('./world/weather.js');
   // PC26 SHADER PRECOMPILE (owner 2026-09-25: loading time). A boot CPU profile put 243 of 300 s of main-thread time in
   // three's WebGLProgram onFirstUse: every new program is linked on the frame that first draws it and its uniforms read
   // at once, which waits for THAT program's compile, so ~280 ANGLE/D3D11 compiles ran one after another. With
@@ -481,7 +485,7 @@ async function boot() {
           passes++;
           const made = R.info.programs.length - n0;
           if (bootLoopUp && !loopAt) loopAt = performance.now();
-          if (bootLoopUp && ((made <= 0 && streamer.tiles.size > 4 && streamer.outstanding === 0) || performance.now() - loopAt > 30000)) break;
+          if (bootLoopUp && ((made <= 0 && (Q.has('pigeon') ? controller?.ready : streamer.tiles.size > 4) && streamer.outstanding === 0) || performance.now() - loopAt > 30000)) break;
           await new Promise((r) => setTimeout(r, 1000));   // a pass walks every material: leave the main thread to the city
         }
       } catch (e) { console.warn('[pc26] precompile stopped', e); }
@@ -510,6 +514,7 @@ async function boot() {
     engine.onFrame = () => streamer.update(px, pz);   // provisional pump; the real frame loop replaces it below
   }
   if (Q.get('time')) sky.apply(Q.get('time'));
+  const buildInfrastructure = async () => {
   // bridges
   if (Q.get('bridges') !== '0') try {   // ?bridges=0: diagnostic (2026-09-22, the wbBroadway void half)
     const { buildBridges } = await import('./city/bridgeKit.js');
@@ -533,6 +538,18 @@ async function boot() {
     buildCampus(engine.scene);
   } catch (e) { console.warn('campus unavailable', e); }
   bootMark('bridges, elevated, campus');
+  };
+  if (Q.has('pigeon') && spawnName === 'esb' && !['legacy', 'detailed'].includes(Q.get('pquality'))) {
+    // Midtown's starting tile is self-contained. Do not block its first playable
+    // frame on distant infrastructure imports/builders. Keep all the city content.
+    const later = () => {
+      if (!controller?.sceneReady) { setTimeout(later, 250); return; }
+      void buildInfrastructure().catch(error => console.warn('city infrastructure', error));
+    };
+    setTimeout(later, 250);
+  } else {
+    await buildInfrastructure();
+  }
   // never let the (dynamic, optional) landmarks module hold boot hostage:
   // under load Vite took 25 min to serve it and the sims, peds and streamer pump
   // behind this await never started (critic round 2). 30 s cap, then proceed —
@@ -641,6 +658,9 @@ async function boot() {
   }
   if (isApi) {
     controller = new ApiCam();           // src/api/bridge.js sets its pose and streaming centre
+  } else if (Q.has('pigeon')) {
+    const { PigeonController } = await pigeonModule;
+    controller = new PigeonController({ engine, streamer }, { x: px, y: py, z: pz, yaw: Number(Q.get('yaw') ?? 0), landmark: spawnName === 'esb' && !Q.has('x') && !Q.has('z') ? 'empireState' : null });
   } else if (isRecord && Q.has('playrun')) {
     // CONTROL: the play controller on the recorder's fixed step (?record=1&playrun=walk|drive): scripted runs and the
     // demo captures (tools/play/play_run.mjs) step it with window.__advance like any take
@@ -674,10 +694,11 @@ async function boot() {
     controller = new Explorer(); // Valdrada default: drone (Tab = first person)
   }
 
+  bootMark('controller ready');
   // SPACE r2: the light showcase has its own keys (game/showcase.js); the page's debug keys (time, teleports, help, rain,
   // photo mode, deep link, auto tour, the graphics editor) stay off there
   const SHOWCASE = Q.has('showcase');
-  if (!SHOWCASE) addEventListener('keydown', (e) => {
+  if (!SHOWCASE && !Q.has('pigeon')) addEventListener('keydown', (e) => {
     if (e.code === 'KeyT') { const m = sky.cycle(); flash(m.toUpperCase()); }
     const spawns = Object.values(SPAWNS);
     const idx = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].indexOf(e.code);
@@ -692,8 +713,9 @@ async function boot() {
   // weather: ?rain=0..1 sets a fixed downpour; R key toggles a shower live;
   // G opens the live weather/post editor (Tab is the drone/first-person
   // switch). Boot settings come from public/settings/graphics.json.
-  const { createWeather, GFX, applyGfx } = await import('./world/weather.js');
+  const { createWeather, GFX, applyGfx } = await weatherModule;
   const weather = createWeather(engine.scene, engine.camera, engine);
+  bootMark('weather ready');
   let life = null;
   // ?life=0 (recordings, 2026-09-17): no manhole steam or roof plumes — the sprites pop in the ad
   if (new URLSearchParams(location.search).get('life') !== '0') import('./world/life.js').then((m) => { life = m.initLife(engine.scene, engine.camera); }).catch((e) => console.warn('life unavailable', e));
@@ -705,6 +727,7 @@ async function boot() {
     const r = await fetch('/settings/graphics.json');
     if (r.ok) { applyGfx(await r.json()); sky.apply(sky.mode); console.log('[gfx] loaded settings/graphics.json'); }
   } catch { /* no saved settings — defaults */ }
+  bootMark('graphics settings ready');
   // profiling toggles: ?gfx=taa:0,motionBlur:0 sets any GFX key after the saved
   // settings; ?nopost=1 renders the scene without the composer; ?noshadow=1 /
   // ?nocascade2=1 drop the shadow cascades (tools/bshot.mjs --flags)
@@ -761,10 +784,10 @@ async function boot() {
       const bb = new THREE.Box3().setFromObject(m); console.log('[cartest] loaded, bbox', JSON.stringify(bb.min), JSON.stringify(bb.max));
     }, undefined, (e) => console.warn('[cartest] failed', e));
   }
-  if (!SHOWCASE) addEventListener('keydown', (e) => {
+  if (!SHOWCASE && !Q.has('pigeon')) addEventListener('keydown', (e) => {
     if (e.code === 'KeyR') weather.set(weather.wet > 0.25 ? 0 : 0.8);
   });
-  if (!SHOWCASE) import('./ui/editor.js').then((m) => m.initEditor({ engine, sky })).catch((e) => console.warn('editor unavailable', e));
+  if (!SHOWCASE && !Q.has('pigeon')) import('./ui/editor.js').then((m) => m.initEditor({ engine, sky })).catch((e) => console.warn('editor unavailable', e));
   import('./city/props.js').then((m) => m.upgradeProps(instancer)).catch((e) => console.warn('props unavailable', e));
   import('./city/trees.js').then((m) => m.upgradeTrees(instancer)).catch((e) => console.warn('trees unavailable', e));
 
@@ -799,7 +822,7 @@ async function boot() {
   }
   // ---- camera products: P photo mode, L copy deep link, O auto tour
   let tour = null;
-  if (!SHOWCASE) addEventListener('keydown', (e) => {
+  if (!SHOWCASE && !Q.has('pigeon')) addEventListener('keydown', (e) => {
     if (e.code === 'KeyP') {
       const hud2 = document.getElementById('hud');
       hud2.style.display = hud2.style.display === 'none' ? '' : 'none';
@@ -836,22 +859,25 @@ async function boot() {
     controller.pitch = -0.42;
   };
   // named storefronts (src/city/namedShops.js): real shops modelled on their real frontages (W 120th & Amsterdam)
-  try {
-    const { initNamedShops } = await import('./city/namedShops.js');
+  const namedShopsReady = import('./city/namedShops.js').then(({ initNamedShops }) => {
     window.__NAMED_SHOPS = initNamedShops({ scene: engine.scene, streamer, instancer });
-  } catch (e) { console.warn('named shops unavailable', e); }
+  }).catch(e => console.warn('named shops unavailable', e));
+  if (!Q.has('pigeon')) await namedShopsReady;
+  bootMark(Q.has('pigeon') ? 'named shops deferred' : 'named shops ready');
   // ground-truth export (window.__GT: boxes JSON + ?gt=seg instance masks)
-  try {
+  window.__INSTANCER = instancer;
+  if (!Q.has('pigeon') || Q.has('gt')) try {
     const { initGT } = await import('./world/gt.js');
     const gt = initGT(engine, { traffic, peds, scene: engine.scene, facadeMat, groundMat, farMat, instancer });
     window.__gtRefs = { traffic, peds };
     window.__INSTANCER = instancer;   // perf probes: instancer.stats (main / shadow instances, cull ms)
     if (Q.get('gt')) setTimeout(() => gt.setMode(Q.get('gt')), 4000); // after tiles stream in
   } catch (e) { console.warn('gt unavailable', e); }
+  bootMark(Q.has('pigeon') && !Q.has('gt') ? 'ground truth skipped' : 'ground truth ready');
   // PERCEPTION OUTPUT — semantic / instance / depth / AMODAL ground truth.
   // window.__PERC (docs/notes/perception.md); ?seg=<mode> renders it on screen.
   // Inert unless a mode is entered: normal rendering is untouched.
-  try {
+  if (!Q.has('pigeon') || Q.has('seg')) try {
     const { initPerception } = await import('./perception/segRender.js');
     const perc = initPerception(engine, {
       scene: engine.scene, streamer, instancer, dresser, heroes, traffic, peds, sky,
@@ -881,7 +907,21 @@ async function boot() {
   bootMark('frame loop');
   bootLoopUp = true;
   let bootNear = false;
+  let pigeonTerrainReadyAt = null;
   engine.onFrame = (dt) => {
+    // A small game tile ring may never reach the simulator's >4-tile threshold.
+    // Bound background shader warmup after the starting terrain is usable;
+    // the game still waits for onPresented before enabling controls.
+    if (Q.has('pigeon') && controller?.ready && engine.holdDraw) {
+      pigeonTerrainReadyAt ??= performance.now();
+      if (performance.now() - pigeonTerrainReadyAt > 10000) {
+        engine.holdDraw = false;
+        engine.resetTemporal?.();
+        bootMark('pigeon shader warmup budget reached');
+      }
+    }
+    const cameraDt = dt;
+    if (Q.has('pigeon') && controller?.frozen) dt = 0;
     if (!bootNear && streamer.tiles.size > 4 && streamer.outstanding === 0) { bootNear = true; bootMark('near ring ready'); }
     tick('sky', () => sky.update(dt));
     tick('weather', () => weather.update(dt));
@@ -889,7 +929,7 @@ async function boot() {
     tourStep(dt);
     showcase?.step(dt);   // LITE15
     if (apiHooks) tick('api', () => apiHooks.preStep(dt));
-    const p = tick('controller', () => { const c = showcase?.controller || controller; return c ? c.update(dt) : { x: px, z: pz }; });   // SPACE r2: the showcase's modes drive the view
+    const p = tick('controller', () => { const c = showcase?.controller || controller; return c ? c.update(Q.has('pigeon') ? cameraDt : dt) : { x: px, z: pz }; });   // SPACE r2: the showcase's modes drive the view
     spawnGuard.update(engine.camera);   // film takes: traffic / walkers never spawn in view (window.__SPAWNGUARD)
     viewGuard.update(engine.camera);    // OV32: what the camera can see (sim/spawnGuard.js)
     tick('sun', () => engine.updateSun(sky.sunDir, p.x, p.y ?? 50, p.z));
@@ -911,7 +951,7 @@ async function boot() {
       hud.stats.textContent = `${engine.fps.toFixed(0)} fps · tiles ${streamer.stats.near} · lod ${streamer.stats.macro}${dresser ? ` · dressed ${dresser.active.size}` : ''} · ${controller?.speedText?.() ?? ''}`;
       const total = Object.keys(streamer.manifest.macros).length;
       hud.bar.style.width = `${(streamer.stats.macro / total) * 100}%`;
-      if (hud.loading.style.opacity !== '0' && streamer.stats.near > 4 && frames > 90 && !engine.holdDraw) {
+      if (!Q.has('pigeon') && hud.loading.style.opacity !== '0' && streamer.stats.near > 4 && frames > (Q.has('pigeon') ? 2 : 90) && !engine.holdDraw) {
         bootMark('loading hidden');
         hud.loading.style.opacity = '0';
         setTimeout(() => (hud.loading.style.display = 'none'), 800);

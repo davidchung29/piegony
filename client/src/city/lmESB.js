@@ -522,6 +522,10 @@ export function buildEmpireState(ctx) {
   const [lx0, lx1, lz0, lz1] = F.lot;
   const cb = (x0, x1, z0, z1, y0, y1) => { const c = C((x0 + x1) / 2, (z0 + z1) / 2); return { x: c[0], y: (y0 + y1) / 2, z: c[1], w: x1 - x0, h: y1 - y0, d: z1 - z0, rotY: F.rot }; };
   g.userData.colliderBoxes = [cb(lx0, lx1, lz0, lz1, 0, 25.2), cb(-46.85, 46.85, -24.9, 24.9, 25.2, 95.5), cb(-28.2, 28.2, -20.5, 20.5, 95.5, 299.2), cb(-22, 22, -14, 14, 299.2, 336.2)];
+  // Narrow upper-stage collision volumes also support the pigeon at the antenna tip.
+  g.userData.colliderBoxes.push(cb(-4.8, 4.8, -4.8, 4.8, 336.2, 381.5), cb(-1.95, 1.95, -1.95, 1.95, 381.5, 419), cb(-.8, .8, -.8, .8, 419, 434.7), cb(-.18, .18, -.18, .18, 434.7, 443.6));
+  const perch = F.P(0, 0);
+  g.userData.pigeonPerch = { x: perch[0], y: 443.6, z: perch[1] };
   g.userData.tris = triCount(Object.values(acc).map((a) => [a]));
   return g;
 }

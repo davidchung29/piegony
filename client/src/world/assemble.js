@@ -1,3 +1,4 @@
+import { buildRoofSurface } from '../city/roofSurface.js';
 // Near-tile assembly: buildings extrusion with facade attributes, ground merge,
 // furniture instancing, collider registration, landmark builds.
 import * as THREE from 'three';
@@ -1862,6 +1863,9 @@ function cy12InCourt(holes, x, z) {
 }
 
 export async function assembleTile(key, arrayBuf, ctx) {
+  const sliced = new URLSearchParams(location.search).has('pigeon') && !['legacy','detailed'].includes(new URLSearchParams(location.search).get('pquality'));
+  let sliceAt = performance.now();
+  const yieldSlice = () => new Promise(resolve => setTimeout(() => { sliceAt = performance.now(); resolve(); }, 0));
   const geoMark = geometryMark();   // SPACE r2 (world/cpuFree.js): the geometries this assembly makes have ids from here
   const tile = parseTile(arrayBuf);
   // OV39 (shared/overlay.js): the baked overlays (LF39, GF38) apply by the content key of the compiled tile, taken here
@@ -2335,6 +2339,7 @@ export async function assembleTile(key, arrayBuf, ctx) {
   const m64Y = new Map();                     // M64: one ground floor for all the levels of a building (its largest level's)
   const p1Bl = [];   // P1 TERRAIN: each building's footprint and lift (its roof and wall furniture moves with it)
   for (const b of buildingsOf(tile)) {
+    if (sliced && performance.now() - sliceAt > 6) await yieldSlice();
     buf.curBid = b.i;
     // GR07: the compiled green bit marks every part of a surveyed lot; keep it where the planted area covers the part
     if (b.roofKind & 128) {
@@ -2423,18 +2428,20 @@ export async function assembleTile(key, arrayBuf, ctx) {
       minX = Math.min(minX, x); maxX = Math.max(maxX, x);
       minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
     });
-    COLLIDERS.addPrism(key, { pts: flatPts, minX, minZ, maxX, maxZ, y0: y0 - 2, y1: topY });
+    const fallbackCollider = { pts: flatPts, minX, minZ, maxX, maxZ, y0: y0 - 2, y1: topY };
 
     // landmark replace?
     const lmId = b.landmarkId;
     if (lmId > 0 && ctx.landmarks) {
       const spec = LM_BY_ID.get(lmId);
       if (spec) {
-        landmarkBuilds.push({ spec, ring, cx, cz, b, groundY: y0 });
+        landmarkBuilds.push({ spec, ring, cx, cz, b, groundY: y0, fallbackCollider });
         cyDrop();  // CY12: a landmark's hand-built massing owns its own courts
         continue; // custom massing replaces extrusion
       }
     }
+
+    COLLIDERS.addPrism(key, fallbackCollider);
 
     if (b.frontIdx >= 0 && b.height > 4) decalRecs.push({ ring, frontIdx: b.frontIdx, baseY: b.baseY, storeH: b.storeH, height: b.height, colorVar: b.colorVar, style: b.style, store: (b.flags & 8) !== 0 });
     const door = pickDoor(b, ring);
@@ -2855,13 +2862,18 @@ export async function assembleTile(key, arrayBuf, ctx) {
         obb, THREE, cx: L.cx, cz: L.cz, haLift: L.b.haLift || 0,   // P1 TERRAIN: the lift under the flag (landmarks.js cuYP)
         padY: padUnderRing(L.ring), // paved/pad top under the footprint (replaces the campus kit's CU_PADS table)
       });
+      // Replacement landmarks own their collision shape. A full-footprint prism
+      // creates invisible roofs alongside their narrower upper storeys.
+      if (L.fallbackCollider && !g?.userData?.colliderBoxes?.length) COLLIDERS.addPrism(key, L.fallbackCollider);
       if (g) {
         g.position.set(L.cx, L.groundY, L.cz);
+        g.userData.landmarkKey = L.spec.key;
+        const roofSurface = L.spec.key === 'empireState' ? buildRoofSurface(g) : null;
         g.traverse((n) => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; n.layers.enable(3); if (n.material && !Array.isArray(n.material)) n.material.shadowSide = THREE.DoubleSide; } });
         group.add(g);
         if (g.userData?.colliderBoxes) {
           for (const cb of g.userData.colliderBoxes) {
-            COLLIDERS.addBox(key, { x: L.cx + cb.x, y: L.groundY + cb.y, z: L.cz + cb.z, hw: cb.w / 2, hh: cb.h / 2, hd: cb.d / 2, rotY: cb.rotY || 0 });
+            COLLIDERS.addBox(key, { x: L.cx + cb.x, y: L.groundY + cb.y, z: L.cz + cb.z, hw: cb.w / 2, hh: cb.h / 2, hd: cb.d / 2, rotY: cb.rotY || 0, roofSurface });
           }
         }
       } else if (!L.decorate) {
@@ -3179,6 +3191,7 @@ export async function assembleTile(key, arrayBuf, ctx) {
   if (ART) for (const t of areaFurniture(ox, oz)) { if (t.y === null) t.y = padYNear(t.x + ox, t.z + oz); bpExtra.push(t); }
   const PGD = PG_ON ? placeGuard(tile, ox, oz) : null, PGS = {};
   for (const f of (bpExtra.length ? [...furn0, ...bpExtra] : furn0)) {
+    if (sliced && performance.now() - sliceAt > 6) await yieldSlice();
     let wx = f.x + ox, wz = f.z + oz;
     if (TF && f.k === FURN.TREE && f.ix !== undefined) {
       if (TF.drop.has(f.ix)) continue;

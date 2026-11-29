@@ -27,6 +27,7 @@ export class Streamer {
     this.ctx = ctx;
     if (HA_P1) haSetSurface((x, z) => this.surfaceAt(x, z), (x, z) => this.surfaces.has(`${Math.floor(x / TILE)}_${Math.floor(z / TILE)}`));
     if (!ctx.scene) ctx.scene = scene; // shared pools (signs) need the scene
+    this.pigeonSlicing = new URLSearchParams(location.search).has('pigeon') && !['legacy','detailed'].includes(new URLSearchParams(location.search).get('pquality'));
     this.manifest = null;
     this.tiles = new Map();   // key -> {state: 'loading'|'ready', data}
     this.macros = new Map();  // key -> {state, mesh}
@@ -147,9 +148,10 @@ export class Streamer {
       this._fetchTile(w.key);
     }
     // assembly budget: one tile per frame (PF25: held while boot waits for the landmarks module)
-    if (this.queue.length && !this.holdAssembly) {
+    if (this.queue.length && !this.holdAssembly && (!this.pigeonSlicing || !this._assembling)) {
       const { key, buf } = this.queue.shift();
-      this._assemble(key, buf);
+      this._assembling = true;
+      this._assemble(key, buf).finally(() => { this._assembling = false; });
     }
     // unload
     for (const [key, t] of this.tiles) {

@@ -74,7 +74,25 @@ export class CityColliders {
     });
     let minX = 1e9, minZ = 1e9, maxX = -1e9, maxZ = -1e9;
     for (let i = 0; i < 4; i++) { minX = Math.min(minX, pts[i * 2]); maxX = Math.max(maxX, pts[i * 2]); minZ = Math.min(minZ, pts[i * 2 + 1]); maxZ = Math.max(maxZ, pts[i * 2 + 1]); }
-    this.addPrism(tileKey, { pts, minX, minZ, maxX, maxZ, y0: box.y - box.hh, y1: box.y + box.hh, deck: box.deck });
+    this.addPrism(tileKey, { pts, minX, minZ, maxX, maxZ, y0: box.y - box.hh, y1: box.y + box.hh, deck: box.deck, roofSurface: box.roofSurface });
+  }
+  // Pigeon feet need real roof heights on authored landmarks, not OBB tops.
+  supportAt(x, z, ceiling, maxDrop = Infinity) {
+    const shapes = this.grid.get(this._cell(x,z)) || [], seen = new Set();
+    let best = null;
+    for (const p of shapes) {
+      let y;
+      if (p.roofSurface) {
+        if (seen.has(p.roofSurface)) continue;
+        seen.add(p.roofSurface);
+        y = p.roofSurface.heightAt(x,z,ceiling,maxDrop);
+      } else {
+        if (x<p.minX || x>p.maxX || z<p.minZ || z>p.maxZ || !this._pointIn2D(x,z,p.pts)) continue;
+        y = p.y1;
+      }
+      if (y !== null && y<=ceiling && y>=ceiling-maxDrop && (best===null || y>best)) best=y;
+    }
+    return best;
   }
   removeTile(tileKey) {
     const reg = this.byTile.get(tileKey) || [];
@@ -109,7 +127,7 @@ export class CityColliders {
     return inside;
   }
   // Raycast: origin o (Vector3-like), dir d normalized, maxDist. Returns {point, normal, dist, prism} or null
-  raycast(o, d, maxDist = 130) {
+  raycast(o, d, maxDist = 130, minDist = 0.3) {
     let best = null;
     const step = CELL * 0.9;
     const visited = new Set();
@@ -123,7 +141,7 @@ export class CityColliders {
         const g = this.grid.get(k);
         if (!g) continue;
         for (const p of g) {
-          const hit = this._rayPrism(o, d, p, maxDist);
+          const hit = this._rayPrism(o, d, p, maxDist, minDist);
           if (hit && (!best || hit.dist < best.dist)) best = hit;
         }
       }
@@ -131,7 +149,7 @@ export class CityColliders {
     }
     return best;
   }
-  _rayPrism(o, d, p, maxDist) {
+  _rayPrism(o, d, p, maxDist, minDist = 0.3) {
     let best = null;
     const n = p.pts.length / 2;
     // walls
@@ -142,7 +160,7 @@ export class CityColliders {
       const denom = d.x * ez - d.z * ex;
       if (Math.abs(denom) < 1e-9) continue;
       const t = ((x1 - o.x) * ez - (z1 - o.z) * ex) / denom;
-      if (t < 0.3 || t > maxDist) continue;
+      if (t < minDist || t > maxDist) continue;
       const hx = o.x + d.x * t, hz = o.z + d.z * t;
       const s = Math.abs(ex) > Math.abs(ez) ? (hx - x1) / ex : (hz - z1) / ez;
       if (s < 0 || s > 1) continue;
@@ -158,7 +176,7 @@ export class CityColliders {
     // roof plane
     if (d.y < -1e-6 && o.y > p.y1) {
       const t = (p.y1 - o.y) / d.y;
-      if (t > 0.3 && t < maxDist) {
+      if (t > minDist && t < maxDist) {
         const hx = o.x + d.x * t, hz = o.z + d.z * t;
         if (hx >= p.minX && hx <= p.maxX && hz >= p.minZ && hz <= p.maxZ && this._pointIn2D(hx, hz, p.pts)) {
           if (!best || t < best.dist) best = { dist: t, point: { x: hx, y: p.y1, z: hz }, normal: { x: 0, y: 1, z: 0 }, prism: p, roof: true };

@@ -1359,7 +1359,7 @@ export class Engine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.74;
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = !(LQ.has('pigeon') && LQ.get('pshadows') === '0');
     // PCFSoftShadowMap is deprecated in current three (falls back to PCF with a
     // console warning) — request PCF explicitly and soften via shadow.radius
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -1415,7 +1415,7 @@ export class Engine {
     this.bounce = new THREE.HemisphereLight(0xffd9b0, 0xffc48a, 0.0);
     this.sun = new THREE.DirectionalLight(0xfff2e2, 3.5);
     this.sun.position.set(-600, 700, 300);
-    this.sun.castShadow = true;
+    this.sun.castShadow = this.renderer.shadowMap.enabled;
     const sh = this.sun.shadow;
     sh.mapSize.set(4096, 4096);
     if (BS && BS.sm >= 1024) sh.mapSize.set(BS.sm, BS.sm);
@@ -1455,7 +1455,7 @@ export class Engine {
     // distance. Areas only the far map darkens read at ~45% — softer distant
     // shadows, which is what aerial perspective does anyway.
     this.sun2 = new THREE.DirectionalLight(0xfff2e2, 0);
-    this.sun2.castShadow = true;
+    this.sun2.castShadow = this.renderer.shadowMap.enabled;
     const sh2 = this.sun2.shadow;
     sh2.mapSize.set(2048, 2048);
     sh2.camera.near = 1; sh2.camera.far = 5200;
@@ -1681,7 +1681,7 @@ export class Engine {
       // one frame of simulation without a picture (src/api/bridge.js: a label camera's switch needs the per-camera
       // culls that run in the sim update, not a render)
       // ...and none at all while main.js's boot precompile (PC26) holds the picture for the parallel shader compile
-      if (this.holdDraw) { this._drawGap = true; this.skipDraw = false; return; }
+      if (this.holdDraw || (!this.onFrame && LQ.has('pigeon'))) { this._drawGap = true; this.skipDraw = false; return; }
       if (this.skipDraw) { this.skipDraw = false; return; }
       // the first picture after a hold: motion blur and TAA must not reproject from the view before it
       if (this._drawGap) { this._drawGap = false; this.resetTemporal(); }
@@ -1755,6 +1755,8 @@ export class Engine {
         // frame, the pose then holds; the live view every 4th frame)
         if (this.dp37 && this.dp37.active && ((ACCUM && this.recordMode) ? (this._accK ?? 0) < 3 : this.frames % 4 === 0)) this.dp37.measure(this.renderer, this.camera);
       }
+      // Signal presentation only after a frame was actually drawn (not while holdDraw is set).
+      this.onPresented?.();
       // TEAR-PROOF CAPTURE (2026-09-17): `engine.capture()` resolves with the canvas read back in the SAME task as the
       // draw above. Playwright's page.screenshot() races the compositor and returned a dark rectangle over most of the
       // canvas on 68 of 3507 film frames (long sim frames: tile stream-ins); a toDataURL here cannot tear because the

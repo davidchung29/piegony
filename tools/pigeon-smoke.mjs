@@ -1,0 +1,56 @@
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+await mkdir('.cache/pigeon-test', { recursive: true });
+const browser=await chromium.launch({headless:true,executablePath:process.env.PIGEON_BROWSER || undefined,args:['--use-angle=metal']});
+try {
+console.log('BROWSER LAUNCHED');
+const page=await browser.newPage({viewport:{width:1440,height:900}});page.setDefaultTimeout(240000);console.log('PAGE CREATED');
+page.on('console',m=>{if(m.type()==='error')console.log('CONSOLE ERROR',m.text().slice(0,500));});
+const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.log('PAGE ERROR',e.message);});
+await page.goto('http://127.0.0.1:5219/?pigeon=1&tier=low&spawn=esb&nosim=1&nopeds=1&lod16=0&life=0&pquality=performance',{waitUntil:'domcontentloaded'});
+console.log('DOM LOADED',await page.evaluate(()=>({boot:window.__BOOT,body:document.body.innerText.slice(-500),url:location.href}))); 
+const startupProgress=setInterval(()=>page.evaluate(()=>({stage:window.__BOOT?.at(-1),ready:window.__PIGEON?.ready,hold:window.__ENGINE?.holdDraw})).then(s=>console.log('LOADING',s)).catch(()=>{}),30000);
+await page.waitForFunction(()=>window.__PIGEON?.sceneReady && !window.__PIGEON.engine.holdDraw).catch(async error=>{console.log('STARTUP',await page.evaluate(()=>({boot:window.__BOOT,ready:window.__PIGEON?.ready,hold:window.__ENGINE?.holdDraw})));throw error;}).finally(()=>clearInterval(startupProgress));
+console.log('READY');
+await page.waitForFunction(()=>document.getElementById('loading').style.display==='none');
+await page.screenshot({path:'.cache/pigeon-test/pigeon-welcome.png'});console.log('RENDERED');
+const streetFall=await page.evaluate(()=>{
+ const c=window.__PIGEON,p=c.physics,start={...p.pos};let street;
+ for(let dx=-160;dx<=160&&!street;dx+=20)for(let dz=-160;dz<=160;dz+=20){const x=start.x+dx,z=start.z+dz;if(!c.world.loaded(x,z))continue;const y=c.world.support(x,z,1000);if(y!==null&&y>=0&&y<12){street={x,z,y};break;}}
+ if(!street)throw Error('No loaded street found for fall regression');
+ Object.assign(p.pos,{x:street.x,z:street.z,y:start.y});Object.assign(p.vel,{x:0,y:0,z:0});p.grounded=false;
+ for(let i=0;i<120*30;i++)p.step(1/120,{},c.world);
+ const result={startY:start.y,streetY:street.y,landedY:p.pos.y,grounded:p.grounded};c.reset();return result;
+});
+assert(streetFall.grounded);assert(Math.abs(streetFall.landedY-streetFall.streetY)<.03);assert(streetFall.startY-streetFall.landedY>400);console.log('FULL STREET FALL PASSED',streetFall);
+await page.waitForFunction(()=>window.__PIGEON.ready&&window.__PIGEON.physics.grounded);
+await page.locator('.pigeon-start').click();await page.waitForFunction(()=>!window.__PIGEON.paused);
+const perch=await page.evaluate(()=>({...window.__PIGEON.physics.pos,grounded:window.__PIGEON.physics.grounded,landmark:window.__PIGEON.spawn.landmark}));
+assert.equal(perch.landmark,'empireState');assert(perch.y>440&&perch.y<460);assert(perch.grounded);console.log('EMPIRE STATE TOP',perch);
+await page.keyboard.down('w');await page.waitForFunction(y=>window.__PIGEON.pos.y<y-3,perch.y);await page.keyboard.up('w');
+assert(await page.evaluate(()=>window.__PIGEON.physics.vel.y<0));console.log('GRAVITY PASSED');
+await page.keyboard.press('r');await page.waitForFunction(()=>window.__PIGEON.ready&&window.__PIGEON.physics.grounded);
+assert(Math.abs((await page.evaluate(()=>window.__PIGEON.pos.y))-perch.y)<.01);
+const before=await page.evaluate(()=>({...window.__PIGEON.physics.pos}));
+await page.keyboard.down('Space');await page.keyboard.down('w');
+await page.waitForFunction(y=>window.__PIGEON.pos.y>y+2,before.y);
+await page.keyboard.up('Space');await page.keyboard.up('w');
+console.log('FLIGHT',await page.evaluate(()=>({...window.__PIGEON.physics.pos,state:window.__PIGEON.physics.state})));
+await page.screenshot({path:'.cache/pigeon-test/pigeon-flight.png'});
+await page.keyboard.press('p');await page.waitForFunction(()=>window.__PIGEON.photo);
+const photoScale=await page.evaluate(()=>window.__PIGEON.engine.renderer.getPixelRatio());
+const frozen=await page.evaluate(()=>({...window.__PIGEON.physics.pos}));
+await page.screenshot({path:'.cache/pigeon-test/pigeon-camera.png'});
+assert.deepEqual(await page.evaluate(()=>({...window.__PIGEON.physics.pos})),frozen);
+assert.equal(await page.evaluate(()=>window.__PIGEON.engine.renderer.getPixelRatio()),photoScale);
+await page.keyboard.press('Enter');await page.waitForFunction(()=>!window.__PIGEON.photo&&!window.__PIGEON.busy);
+console.log('CAPTURED',await page.evaluate(()=>({fps:window.__PIGEON.engine.fps,photo:window.__PIGEON.photo,paused:window.__PIGEON.paused})));
+await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.pointerLockElement);console.log('UNLOCKED');await page.locator('.pigeon-album-button').click();console.log('ALBUM CLICKED');
+await page.waitForSelector('.pigeon-photos article img');assert.equal(await page.locator('.pigeon-photos article').count(),1);
+await page.screenshot({path:'.cache/pigeon-test/pigeon-album.png'});
+console.log('PHOTO',await page.locator('.pigeon-photos article img').evaluate(async img=>{const response=await fetch(img.src);const blob=await response.blob();const b=await createImageBitmap(blob);return {type:blob.type,bytes:blob.size,width:b.width,height:b.height};}));
+await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.__PIGEON?.ready);
+await page.locator('.pigeon-album-button').click();await page.waitForSelector('.pigeon-photos article img');assert.equal(await page.locator('.pigeon-photos article').count(),1);
+console.log('PERSISTENCE PASSED');console.log('ERRORS',JSON.stringify(errors));assert.equal(errors.length,0);
+} finally { await browser.close(); }
