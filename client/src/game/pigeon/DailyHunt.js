@@ -114,7 +114,7 @@ export class DailyHunt {
     if(this.c.photo)this.c.exitPhoto();this.c.spawn={...this.originalSpawn};this.c.reset();this.c.pause();this.refreshButton();
   }
   async share(){
-    const r=this.round;if(!r)return;const text=`Piegony · ${this.definition.day}\n${r.practice?'Practice':'Daily hunt'} · ${r.status==='won'?`Found in ${(r.elapsed/1000).toFixed(1)}s`:'Time up'}\n${r.attempts} photo submission${r.attempts===1?'':'s'} · ${r.record().score} points`;
+    const r=this.round;if(!r)return;const text=`Pigeony · ${this.definition.day}\n${r.practice?'Practice':'Daily hunt'} · ${r.status==='won'?`Found in ${(r.elapsed/1000).toFixed(1)}s`:'Time up'}\n${r.attempts} photo submission${r.attempts===1?'':'s'} · ${r.record().score} points`;
     try{await navigator.clipboard.writeText(text);this.c.toast('Result copied — no answer spoilers.');}catch{this.c.toast('Clipboard unavailable. '+text.replaceAll('\n',' · '));}
   }
   dispose(){this.dialog.close();this.dialog.remove();clearInterval(this.interval);this.panel.remove();this.button.remove();this.note.remove();}

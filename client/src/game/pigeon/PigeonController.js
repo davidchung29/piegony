@@ -6,6 +6,7 @@ import { savePhoto, listPhotos, deletePhoto, creditedPhoto } from './album.js';
 import './pigeon.css';
 import { attachPerformance } from './adaptive.js';
 import { DailyHunt } from './DailyHunt.js';
+import { unproject } from '../../shared/geo.js';
 
 export class PigeonController {
   constructor({engine,streamer},spawn) {
@@ -16,12 +17,13 @@ export class PigeonController {
     this.avatar=createPigeon();engine.scene.add(this.avatar);
     this.abort=new AbortController();const signal=this.abort.signal;
     this.ui=document.createElement('div');this.ui.className='pigeon-ui';
-    this.ui.innerHTML=`<header class="pigeon-header"><div class="pigeon-brand"><span class="pigeon-mark">◈</span><div><strong>PIGEON / NYC</strong><small>A different point of view.</small></div></div><div class="pigeon-actions"><label>Graphics <select class="pigeon-quality" aria-label="Graphics quality"><option value="balanced">Balanced</option><option value="performance">Performance</option><option value="detailed">Detailed</option></select></label><button class="pigeon-album-button">Photo album <span>↗</span></button></div></header>
+    this.ui.innerHTML=`<header class="pigeon-header"><div class="pigeon-brand"><svg class="pigeon-mark" viewBox="0 0 32 32" role="img" aria-label="Pigeon in side profile" shape-rendering="crispEdges"><path fill="#aabbbd" d="M9 4h11v2h4v5h2v8h-4v5h3v6H5v-6h4v-5H6V9h3z"/><path fill="#dce8dd" d="M10 5h10v2h3v4H12v5H8v-6h2z"/><path fill="#71858e" d="M12 16h12v4h-4v5h4v4H7v-5h5z"/><path fill="#7dd5a2" d="M9 21h11v3h-3v3H8v-3h1z"/><path fill="#cad7c1" d="M24 12h3v2h4v2h-4v2h-3z"/><path fill="#f0bc6b" d="M18 10h4v4h-4z"/><path fill="#10231b" d="M20 11h2v2h-2z"/></svg><div><strong>Pigeony</strong></div></div><div class="pigeon-actions"><label>Graphics <select class="pigeon-quality" aria-label="Graphics quality"><option value="balanced">Balanced</option><option value="performance">Performance</option><option value="detailed">Detailed</option></select></label><button class="pigeon-album-button">Photo album <span>↗</span></button></div></header>
       <div class="pigeon-crosshair"></div><div class="pigeon-viewfinder" hidden><span>THROUGH THE PIGEON'S EYES</span><i></i><p>Mouse to compose · Enter to take photo · Esc to cancel</p></div>
-      <section class="pigeon-welcome"><span class="pigeon-eyebrow">NEW YORK, FROM UP HERE</span><h1>A little bird.<br>A very big city.</h1><p>Solve today’s riddle.<br>Find the answer. Capture it in 90 seconds.</p><button class="pigeon-start" disabled>Preparing the city…</button><p class="pigeon-loading-status" role="status">Loading rooftops and preparing the first frame. This can take a minute.</p><a class="pigeon-light" hidden>Try a lighter scene ↗</a><small>WASD to move · Hold Space to fly · P to photograph</small></section>
-      <footer class="pigeon-footer"><div><span class="pigeon-state">LOADING CITY</span><strong class="pigeon-altitude">—</strong><small class="pigeon-performance"></small></div><nav><span><kbd>W A S D</kbd> Move</span><span><kbd>SPACE</kbd> Hop / hold to fly</span><span><kbd>P</kbd> Camera</span><span><kbd>R</kbd> Reset</span></nav></footer>
+      <section class="pigeon-welcome" aria-label="Choose a game mode"><button class="pigeon-start" disabled>Preparing the city…</button><p class="pigeon-loading-status" role="status">Loading rooftops and preparing the first frame. This can take a minute.</p><a class="pigeon-light" hidden>Try a lighter scene ↗</a><small>WASD to move · Hold Space to fly · P to photograph</small></section>
+      <footer class="pigeon-footer"><div class="pigeon-telemetry"><dl aria-label="Position telemetry"><div><dt>LAT</dt><dd class="pigeon-latitude">—</dd></div><div><dt>LON</dt><dd class="pigeon-longitude">—</dd></div><div><dt>ALT</dt><dd class="pigeon-altitude">—</dd></div></dl><small class="pigeon-performance" hidden></small></div><nav><span><kbd>W A S D</kbd> Move</span><span><kbd>SPACE</kbd> Hop / hold to fly</span><span><kbd>P</kbd> Camera</span><span><kbd>R</kbd> Reset</span></nav></footer>
       <div class="pigeon-toast" role="status"></div><section class="pigeon-gallery" hidden><header><div><span class="pigeon-eyebrow">YOUR VIEW OF THE CITY</span><h2>Field notes</h2><p>Saved in this browser. Download your favorites to keep them.</p></div><button class="pigeon-close">Back to the city ×</button></header><div class="pigeon-photos"></div></section>
       <a class="pigeon-credit" href="https://github.com/mkturkcan/valdrada" target="_blank" rel="noreferrer">City by Valdrada · © OpenStreetMap contributors</a>`;
+    document.title='Pigeony';
     document.body.append(this.ui);document.body.classList.add('pigeon-game');
     this.welcome=this.ui.querySelector('.pigeon-welcome');this.finder=this.ui.querySelector('.pigeon-viewfinder');
     this.engine.onPresented=()=>this.presented();
@@ -154,11 +156,12 @@ export class PigeonController {
       // Recheck the smoothed position, which can otherwise remain behind a wall.
       camera.position.copy(this.world.camera(target,camera.position));camera.lookAt(target);
     }
-    this.ui.querySelector('.pigeon-state').textContent=!this.sceneReady?'LOADING CITY':this.photo?'PHOTO MODE':this.paused?'READY WHEN YOU ARE':this.physics.state.toUpperCase();
     if(performance.now()>=this.hudAt){
     this.hudAt=performance.now()+250;
-    const ground=this.world.support(this.pos.x,this.pos.z,this.pos.y+.1);
-    this.ui.querySelector('.pigeon-altitude').textContent=`${Math.max(0,this.pos.y-(ground??0)).toFixed(0)} m above perch`;
+    const [lon,lat]=unproject(this.pos.x,this.pos.z);
+    this.ui.querySelector('.pigeon-latitude').textContent=`${Math.abs(lat).toFixed(5)}° ${lat<0?'S':'N'}`;
+    this.ui.querySelector('.pigeon-longitude').textContent=`${Math.abs(lon).toFixed(5)}° ${lon<0?'W':'E'}`;
+    this.ui.querySelector('.pigeon-altitude').textContent=`${this.pos.y.toFixed(1)} m`;
     }
     return this.pos;
   }
