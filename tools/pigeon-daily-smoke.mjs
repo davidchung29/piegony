@@ -14,6 +14,8 @@ try{
   await page.waitForFunction(()=>window.__PIGEON.daily.phase==='ready');
   assert.equal(await page.locator('.pigeon-daily-panel').isVisible(),false);
   await page.locator('.pigeon-daily-start').click();await page.waitForFunction(()=>window.__PIGEON.daily.phase==='running');
+  assert.equal(await page.evaluate(()=>window.__PIGEON.daily.round.deadline-window.__PIGEON.daily.round.started),90000);
+  assert((await page.evaluate(()=>{const c=window.__PIGEON,[x,z]=c.daily.definition.center;return Math.hypot(c.pos.x-x,c.pos.z-z);}))<=150.01);
   console.log('ROUND',await page.evaluate(()=>({key:window.__PIGEON.daily.definition.key,start:{...window.__PIGEON.pos}})));
   if(day===28){const before=await page.evaluate(()=>{const c=window.__PIGEON;c.pause();return c.daily.round.remaining(performance.now());});await page.waitForTimeout(1100);assert((await page.evaluate(()=>window.__PIGEON.daily.round.remaining(performance.now())))<before-1000);await page.locator('.pigeon-start').click();}
   await page.keyboard.press('p');await page.waitForFunction(()=>window.__PIGEON.photo);

@@ -5,9 +5,9 @@ export class DailyHunt {
     this.c=controller;this.streamer=streamer;this.definition=dailyDefinition();this.phase='idle';this.originalSpawn={...controller.spawn};
     this.saved=this.read();this.round=null;
     this.panel=document.createElement('section');this.panel.className='pigeon-daily-panel';this.panel.hidden=true;
-    this.panel.innerHTML='<div class="daily-heading"><span class="pigeon-eyebrow">DAILY PHOTO HUNT</span><strong class="daily-clock">1:00</strong></div><p class="daily-clue"></p><p class="daily-feedback" role="status"></p><button class="daily-share" hidden>Copy result</button><button class="daily-retry" hidden>Practice again</button><button class="daily-leave">Back to free flight</button>';
+    this.panel.innerHTML='<div class="daily-heading"><span class="pigeon-eyebrow">DAILY PHOTO HUNT</span><strong class="daily-clock">1:30</strong></div><p class="daily-clue"></p><p class="daily-feedback" role="status"></p><button class="daily-share" hidden>Copy result</button><button class="daily-retry" hidden>Practice again</button><button class="daily-leave">Back to free flight</button>';
     controller.ui.append(this.panel);
-    this.button=document.createElement('button');this.button.className='pigeon-daily-start';this.button.disabled=true;this.button.textContent='Daily riddle · 60 seconds';
+    this.button=document.createElement('button');this.button.className='pigeon-daily-start';this.button.disabled=true;this.button.textContent='Daily riddle · 1:30';
     controller.welcome.append(this.button);
     this.note=document.createElement('p');this.note.className='daily-note';this.note.textContent='One riddle. One photograph. First attempt counts; retries are practice. Reloading ends your attempt.';controller.welcome.append(this.note);
     this.button.onclick=()=>this.phase==='ready'?this.begin():this.prepare();
@@ -22,20 +22,20 @@ export class DailyHunt {
   storageKey(){return 'piegony-daily-v1:'+this.definition.day;}
   read(){try{const record=recoverRecord(JSON.parse(localStorage.getItem(this.storageKey())||'null'));if(record)localStorage.setItem(this.storageKey(),JSON.stringify(record));return record;}catch{return null;}}
   persist(record){try{localStorage.setItem(this.storageKey(),JSON.stringify(record));}catch{this.c.toast('Browser storage is unavailable; this result only lasts for this session.');}}
-  refreshButton(){if(this.phase==='idle')this.button.textContent=this.saved?'Today completed · practice hunt':'Daily riddle · 60 seconds';}
+  refreshButton(){if(this.phase==='idle')this.button.textContent=this.saved?'Today completed · practice hunt':'Daily riddle · 1:30';}
   prepare(){
     if(!this.c.sceneReady||this.c.busy||this.phase==='running'||this.phase==='preparing')return;
     this.definition=dailyDefinition();this.saved=this.read();this.round=null;this.phase='preparing';this.prepareAt=performance.now();
     const c=this.c; if(c.photo)c.exitPhoto();c.pause();this.panel.hidden=true;
     this.button.disabled=true;this.button.textContent='Loading today’s starting perch…';c.ui.querySelector('.pigeon-start').disabled=true;
-    // A fixed nearby roof keeps every landmark reachable inside the minute.
+    // A fixed nearby roof keeps every landmark close to its target.
     const [x,z]=this.definition.center,[dx,dz]=this.definition.offset;c.spawn={x:x+dx,z:z+dz,y:100,yaw:0};c.reset();c.yaw=0;c.pitch=.22;c.engine.sky?.apply('day');c.engine.wake?.();
   }
   presented(){
     if(this.phase==='idle'){this.button.disabled=!this.c.sceneReady;return;}
     if(this.phase==='preparing'&&this.c.ready&&findLandmark(this.streamer,this.definition.key)){
       this.startPose={...this.c.physics.pos};
-      this.phase='ready';this.button.disabled=false;this.button.textContent=this.saved?'Reveal riddle · start practice':'Reveal riddle · start 60 seconds';
+      this.phase='ready';this.button.disabled=false;this.button.textContent=this.saved?'Reveal riddle · start practice':'Reveal riddle · start 1:30';
       this.c.ui.querySelector('.pigeon-start').disabled=false;
     }
   }

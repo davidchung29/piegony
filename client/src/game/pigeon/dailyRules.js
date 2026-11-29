@@ -1,6 +1,6 @@
-export const ROUND_MS = 60_000;
+export const ROUND_MS = 90_000;
 export const CHALLENGES = [
-  {key:'empireState',answer:'Empire State Building',center:[-1227.4,3846.8],offset:[150,150],riddle:'An empire without a king,\na needle above the crowd.\nA giant ape once climbed my side—\nfind my crown among the clouds.'},
+  {key:'empireState',answer:'Empire State Building',center:[-1227.4,3846.8],offset:[150,0],riddle:'An empire without a king,\na needle above the crowd.\nA giant ape once climbed my side—\nfind my crown among the clouds.'},
   {key:'chrysler',answer:'Chrysler Building',center:[-349.5,3498.1],offset:[-150,0],riddle:'A motor maker gave me a name,\nbut I never leave my street.\nSilver fans make up my crown;\nsteel eagles watch beneath.'},
   {key:'flatiron',answer:'Flatiron Building',center:[-1558.6,4671.4],offset:[-100,0],riddle:'I share my name with a household tool,\nbut press no shirt or sheet.\nMy narrow prow divides the view\nwhere two great avenues meet.'},
 ];
