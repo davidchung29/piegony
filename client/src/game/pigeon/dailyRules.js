@@ -17,8 +17,10 @@ export class DailyRound {
   remaining(now){return Math.max(0,this.deadline-now);}
   tick(now){if(this.status==='running'&&now>=this.deadline)this.status='lost';return this.status;}
   submit(accepted,now){if(this.status!=='running')return false;if(this.tick(now)!=='running')return false;this.attempts++;if(accepted){this.status='won';this.elapsed=now-this.started;}return accepted;}
-  record(){return {day:this.definition.day,target:this.definition.key,status:this.status,elapsed:this.elapsed??ROUND_MS,attempts:this.attempts};}
+  record(){const result={day:this.definition.day,target:this.definition.key,status:this.status,elapsed:this.elapsed??ROUND_MS,attempts:this.attempts};return {...result,score:scoreRound(result)};}
 }
 export function recoverRecord(record){return record?.status==='running'?{...record,status:'lost',elapsed:ROUND_MS,interrupted:true}:record;}
 
 export function revealedHints(round,now){if(!round)return [];const count=Math.min(2,Math.floor(Math.max(0,now-round.started)/30000));return round.definition.hints.slice(0,count);}
+
+export function scoreRound({status,elapsed,attempts}){if(status!=='won')return 0;return Math.max(0,Math.round(1000*Math.max(0,Math.min(1,1-elapsed/ROUND_MS)))-100*Math.max(0,attempts-1));}

@@ -7,6 +7,7 @@ try{
  const page=await browser.newPage({viewport:{width:1440,height:1000}});page.setDefaultTimeout(240000);const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.log('ERROR',e.message);});
  await page.clock.setFixedTime(new Date('2026-11-28T18:00:00Z'));
  await page.goto('http://127.0.0.1:5219/pigeon.html',{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.__PIGEON?.sceneReady);console.log('CITY READY');
+ assert(await page.evaluate(()=>{const daily=document.querySelector('.pigeon-daily-start'),free=document.querySelector('.pigeon-start');return daily.getBoundingClientRect().top<free.getBoundingClientRect().top&&daily.textContent.includes('Daily Challenge')&&free.textContent.includes('Free Flight');}));await page.screenshot({path:'.cache/pigeon-daily/waiting.png'});
  for(let day=28;day<=Number(process.env.PIGEON_DAILY_LAST_DAY||30);day++){
   await page.clock.setFixedTime(new Date(`2026-11-${day}T18:00:00Z`));
   if(day!==28)await page.evaluate(()=>window.__PIGEON.daily.leave());
@@ -37,11 +38,14 @@ try{
   await page.waitForFunction(()=>window.__PIGEON.daily.phase==='result'||window.__PIGEON.daily.round.attempts>=2);
   console.log('JUDGED',await page.evaluate(()=>({phase:window.__PIGEON.daily.phase,status:window.__PIGEON.daily.round.status,message:document.querySelector('.daily-feedback').textContent})));
   assert.equal(await page.evaluate(()=>window.__PIGEON.daily.round.status),'won');await page.waitForFunction(()=>!window.__PIGEON.busy);assert.equal(await page.locator('.pigeon-welcome').isVisible(),false);
+  await page.waitForSelector('.daily-result-modal[open]');assert.equal(await page.locator('#daily-result-title').innerText(),'Correct!');
+  assert.equal(await page.locator('.daily-result-attempts').innerText(),'2');assert(await page.evaluate(()=>{const d=window.__PIGEON.daily;return Number(d.dialog.querySelector('.daily-result-score').textContent.replaceAll(',',''))===d.round.record().score;}));
+  const bounds=await page.locator('.daily-result-modal').boundingBox();assert(Math.abs(bounds.x+bounds.width/2-720)<2);assert(Math.abs(bounds.y+bounds.height/2-500)<2);
   await page.screenshot({path:`.cache/pigeon-daily/result-${day}.png`});
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(window.__PIGEON.daily.storageKey())).status),'won');
  }
  // Practice timeout must not overwrite the first daily win.
- await page.locator('.daily-retry').click();await page.waitForFunction(()=>window.__PIGEON.daily.phase==='ready');await page.locator('.pigeon-daily-start').click();
+ await page.locator('.daily-result-practice').click();await page.waitForFunction(()=>window.__PIGEON.daily.phase==='ready');await page.locator('.pigeon-daily-start').click();
  assert(await page.evaluate(()=>window.__PIGEON.daily.round.practice));
  for(const [elapsed,count] of [[30001,1],[60001,2]]){await page.evaluate(elapsed=>{const d=window.__PIGEON.daily;d.round.started=performance.now()-elapsed;d.round.deadline=d.round.started+90000;d.tick();},elapsed);assert.equal(await page.locator('.daily-hints p').count(),count);assert(await page.locator('.daily-hints').isVisible());}
  await page.evaluate(()=>{const c=window.__PIGEON;c.enterPhoto();c.daily.round.deadline=performance.now()-1;c.daily.tick();});

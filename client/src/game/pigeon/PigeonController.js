@@ -18,7 +18,7 @@ export class PigeonController {
     this.ui=document.createElement('div');this.ui.className='pigeon-ui';
     this.ui.innerHTML=`<header class="pigeon-header"><div class="pigeon-brand"><span class="pigeon-mark">◈</span><div><strong>PIGEON / NYC</strong><small>A different point of view.</small></div></div><div class="pigeon-actions"><label>Graphics <select class="pigeon-quality" aria-label="Graphics quality"><option value="balanced">Balanced</option><option value="performance">Performance</option><option value="detailed">Detailed</option></select></label><button class="pigeon-album-button">Photo album <span>↗</span></button></div></header>
       <div class="pigeon-crosshair"></div><div class="pigeon-viewfinder" hidden><span>THROUGH THE PIGEON'S EYES</span><i></i><p>Mouse to compose · Enter to take photo · Esc to cancel</p></div>
-      <section class="pigeon-welcome"><span class="pigeon-eyebrow">NEW YORK, FROM UP HERE</span><h1>A little bird.<br>A very big city.</h1><p>Find a rooftop. Follow a street.<br>Bring back a different view of New York.</p><button class="pigeon-start" disabled>Preparing the city…</button><p class="pigeon-loading-status" role="status">Loading rooftops and preparing the first frame. This can take a minute.</p><a class="pigeon-light" hidden>Try a lighter scene ↗</a><small>WASD to move · Hold Space to fly · P to photograph</small></section>
+      <section class="pigeon-welcome"><span class="pigeon-eyebrow">NEW YORK, FROM UP HERE</span><h1>A little bird.<br>A very big city.</h1><p>Solve today’s riddle.<br>Find the answer. Capture it in 90 seconds.</p><button class="pigeon-start" disabled>Preparing the city…</button><p class="pigeon-loading-status" role="status">Loading rooftops and preparing the first frame. This can take a minute.</p><a class="pigeon-light" hidden>Try a lighter scene ↗</a><small>WASD to move · Hold Space to fly · P to photograph</small></section>
       <footer class="pigeon-footer"><div><span class="pigeon-state">LOADING CITY</span><strong class="pigeon-altitude">—</strong><small class="pigeon-performance"></small></div><nav><span><kbd>W A S D</kbd> Move</span><span><kbd>SPACE</kbd> Hop / hold to fly</span><span><kbd>P</kbd> Camera</span><span><kbd>R</kbd> Reset</span></nav></footer>
       <div class="pigeon-toast" role="status"></div><section class="pigeon-gallery" hidden><header><div><span class="pigeon-eyebrow">YOUR VIEW OF THE CITY</span><h2>Field notes</h2><p>Saved in this browser. Download your favorites to keep them.</p></div><button class="pigeon-close">Back to the city ×</button></header><div class="pigeon-photos"></div></section>
       <a class="pigeon-credit" href="https://github.com/mkturkcan/valdrada" target="_blank" rel="noreferrer">City by Valdrada · © OpenStreetMap contributors</a>`;
@@ -51,7 +51,7 @@ export class PigeonController {
     this.sceneReady=true;
     // The game owns its loading overlay; neighboring tile count is not a render-readiness signal.
     const loading=document.getElementById('loading');if(loading)loading.style.display='none';
-    const button=this.ui.querySelector('.pigeon-start');button.disabled=false;button.innerHTML='Take flight <span>↗</span>';
+    const button=this.ui.querySelector('.pigeon-start');button.disabled=false;button.innerHTML='Free Flight <span>↗</span>';
     this.ui.querySelector('.pigeon-loading-status').hidden=true;
     this.ui.querySelector('.pigeon-light').hidden=true;
   }
@@ -61,8 +61,9 @@ export class PigeonController {
     try{await this.engine.renderer.domElement.requestPointerLock();this.paused=false;this.welcome.hidden=true;this.engine.wake?.();}
     catch{this.toast('Click the city to enable mouse look.');}
   }
-  pause(){if(document.pointerLockElement)document.exitPointerLock();this.keys.clear();this.paused=true;if(!this.album&&!this.photo){this.welcome.hidden=this.daily?.phase==='result';if(this.sceneReady)this.ui.querySelector('.pigeon-start').innerHTML='Continue exploring <span>↗</span>';}}
+  pause(){if(document.pointerLockElement)document.exitPointerLock();this.keys.clear();this.paused=true;if(!this.album&&!this.photo){this.welcome.hidden=this.daily?.phase==='result';if(this.sceneReady)this.ui.querySelector('.pigeon-start').innerHTML=this.daily?.phase==='running'?'Resume challenge <span>↗</span>':'Free Flight <span>↗</span>';}}
   key(e){
+    if(this.daily?.dialog.open)return;
     if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable)return;
     if(['Space','KeyP','Enter','NumpadEnter','Escape','KeyR','KeyA','KeyD','KeyW','KeyS'].includes(e.code))e.preventDefault();
     if(e.repeat)return;
