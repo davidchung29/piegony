@@ -5,6 +5,7 @@ import { pigeonWorld } from './world.js';
 import { savePhoto, listPhotos, deletePhoto, creditedPhoto } from './album.js';
 import './pigeon.css';
 import { attachPerformance } from './adaptive.js';
+import { DailyHunt } from './DailyHunt.js';
 
 export class PigeonController {
   constructor({engine,streamer},spawn) {
@@ -41,6 +42,7 @@ export class PigeonController {
     const quality=this.ui.querySelector('.pigeon-quality');quality.value=new URLSearchParams(location.search).get('pquality')||'performance';
     quality.onchange=()=>{const url=new URL(location.href);url.searchParams.set('pquality',quality.value);location.assign(url.href);};
     this.stopPerformance=attachPerformance(this);
+    this.daily=new DailyHunt(this,streamer);
     this.hudAt=0;
     window.__PIGEON=this;
   }
@@ -59,7 +61,7 @@ export class PigeonController {
     try{await this.engine.renderer.domElement.requestPointerLock();this.paused=false;this.welcome.hidden=true;this.engine.wake?.();}
     catch{this.toast('Click the city to enable mouse look.');}
   }
-  pause(){if(document.pointerLockElement)document.exitPointerLock();this.keys.clear();this.paused=true;if(!this.album&&!this.photo){this.welcome.hidden=false;if(this.sceneReady)this.ui.querySelector('.pigeon-start').innerHTML='Continue exploring <span>↗</span>';}}
+  pause(){if(document.pointerLockElement)document.exitPointerLock();this.keys.clear();this.paused=true;if(!this.album&&!this.photo){this.welcome.hidden=this.daily?.phase==='result';if(this.sceneReady)this.ui.querySelector('.pigeon-start').innerHTML='Continue exploring <span>↗</span>';}}
   key(e){
     if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable)return;
     if(['Space','KeyP','Enter','Escape','KeyR','KeyA','KeyD','KeyW','KeyS'].includes(e.code))e.preventDefault();
@@ -74,13 +76,16 @@ export class PigeonController {
   enterPhoto(){this.photo=true;this.keys.clear();this.finder.hidden=false;this.avatar.visible=false;this.ui.classList.add('is-photo');this.engine.resetTemporal?.();}
   exitPhoto(){this.photo=false;this.finder.hidden=true;this.avatar.visible=true;this.ui.classList.remove('is-photo');this.cameraReady=false;this.engine.resetTemporal?.();if(!document.pointerLockElement)this.pause();}
   async capture(){
+    let submission;
+    try{submission=this.daily.submit();}catch(error){console.error('Photo judging failed',error);this.toast('Could not judge this photo. Try again.');return;}
+    if(submission&&!submission.accepted)return;
     this.busy=true;this.toast('Developing your photograph…');
     try{
       const image=await this.engine.capture('image/png');
-      const blob=await creditedPhoto(image);
-      await savePhoto({id:crypto.randomUUID(),created:Date.now(),position:{...this.physics.pos},yaw:this.yaw,pitch:this.pitch,blob});
-      this.exitPhoto();this.toast('Photo saved to your album.');
-    }catch(error){console.error('Photo failed',error);this.toast('Could not save photo. Press Enter to retry, or Esc to cancel.');}
+      const blob=await creditedPhoto(image,submission?.stamp);
+      await savePhoto({id:crypto.randomUUID(),created:Date.now(),position:{...this.physics.pos},yaw:this.yaw,pitch:this.pitch,blob,challenge:submission?.stamp});
+      this.exitPhoto();if(submission?.stamp)this.pause();this.toast(submission?.stamp?'Challenge photo saved to your album.':'Photo saved to your album.');
+    }catch(error){console.error('Photo failed',error);this.toast(submission?.stamp?'Challenge counted, but the photo could not be saved.':'Could not save photo. Press Enter to retry, or Esc to cancel.');if(submission?.stamp){this.exitPhoto();this.pause();}}
     finally{this.busy=false;}
   }
   reset(){Object.assign(this.physics.pos,this.spawn);Object.assign(this.physics.vel,{x:0,y:0,z:0});this.physics.grounded=false;this.physics.wasSpace=false;this.physics.hold=0;this.physics.state='falling';this.keys.clear();this.ready=false;this.cameraReady=false;this.engine.resetTemporal?.();this.toast('Back to your starting perch.');}
@@ -95,7 +100,7 @@ export class PigeonController {
       if(!photos.length){grid.innerHTML='<div class="pigeon-empty"><span>↗</span><h3>The city is your subject.</h3><p>Press P to find your frame, then Enter to save your first photograph.</p></div>';return;}
       for(const photo of photos){
         const url=URL.createObjectURL(photo.blob);this.urls.push(url);const card=document.createElement('article');const img=document.createElement('img');img.src=url;img.alt='New York photographed from the pigeon’s point of view';
-        const info=document.createElement('div'),label=document.createElement('span');label.textContent=new Date(photo.created).toLocaleString();
+        const info=document.createElement('div'),label=document.createElement('span');label.textContent=photo.challenge?`${photo.challenge.practice?'Practice':'Daily hunt'} · ${photo.challenge.day} · ${(photo.challenge.elapsed/1000).toFixed(1)}s`:new Date(photo.created).toLocaleString();
         const download=document.createElement('a');download.href=url;download.download=`pigeon-nyc-${photo.created}.png`;download.textContent='Download ↗';
         const remove=document.createElement('button');remove.textContent='Delete';remove.onclick=async()=>{try{await deletePhoto(photo.id);card.remove();URL.revokeObjectURL(url);}catch{this.toast('Could not delete photo.');}};
         info.append(label,download,remove);card.append(img,info);grid.append(card);
@@ -145,5 +150,5 @@ export class PigeonController {
     return this.pos;
   }
   speedText(){return `${Math.hypot(this.vel.x,this.vel.z).toFixed(1)} m/s`;}
-  dispose(){this.stopPerformance?.();this.engine.onPresented=null;this.abort.abort();clearTimeout(this.toastTimer);this.revokeUrls();this.ui.remove();this.engine.scene.remove(this.avatar);this.avatar.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});document.body.classList.remove('pigeon-game');}
+  dispose(){this.daily.dispose();this.stopPerformance?.();this.engine.onPresented=null;this.abort.abort();clearTimeout(this.toastTimer);this.revokeUrls();this.ui.remove();this.engine.scene.remove(this.avatar);this.avatar.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});document.body.classList.remove('pigeon-game');}
 }

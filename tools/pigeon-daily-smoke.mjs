@@ -1,0 +1,48 @@
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+await mkdir('.cache/pigeon-daily',{recursive:true});
+const browser=await chromium.launch({headless:true,executablePath:process.env.PIGEON_BROWSER||undefined,args:['--use-angle=metal']});
+try{
+ const page=await browser.newPage({viewport:{width:1440,height:1000}});page.setDefaultTimeout(240000);const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.log('ERROR',e.message);});
+ await page.clock.setFixedTime(new Date('2026-11-28T18:00:00Z'));
+ await page.goto('http://127.0.0.1:5219/pigeon.html',{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.__PIGEON?.sceneReady);console.log('CITY READY');
+ for(let day=28;day<=Number(process.env.PIGEON_DAILY_LAST_DAY||30);day++){
+  await page.clock.setFixedTime(new Date(`2026-11-${day}T18:00:00Z`));
+  if(day!==28)await page.evaluate(()=>window.__PIGEON.daily.leave());
+  await page.locator('.pigeon-daily-start').click();
+  await page.waitForFunction(()=>window.__PIGEON.daily.phase==='ready');
+  assert.equal(await page.locator('.pigeon-daily-panel').isVisible(),false);
+  await page.locator('.pigeon-daily-start').click();await page.waitForFunction(()=>window.__PIGEON.daily.phase==='running');
+  console.log('ROUND',await page.evaluate(()=>({key:window.__PIGEON.daily.definition.key,start:{...window.__PIGEON.pos}})));
+  if(day===28){const before=await page.evaluate(()=>{const c=window.__PIGEON;c.pause();return c.daily.round.remaining(performance.now());});await page.waitForTimeout(1100);assert((await page.evaluate(()=>window.__PIGEON.daily.round.remaining(performance.now())))<before-1000);await page.locator('.pigeon-start').click();}
+  await page.keyboard.press('p');await page.waitForFunction(()=>window.__PIGEON.photo);
+  const initial=await page.evaluate(()=>window.__PIGEON.daily.round.remaining(performance.now()));
+  await page.waitForTimeout(1200);assert((await page.evaluate(()=>window.__PIGEON.daily.round.remaining(performance.now())))<initial-1000);
+  await page.evaluate(()=>{const c=window.__PIGEON;c.yaw=0;c.pitch=1.2;});await page.waitForTimeout(200);await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>window.__PIGEON.daily.round.attempts===1);console.log('WRONG SHOT',await page.evaluate(()=>({status:window.__PIGEON.daily.round.status,left:window.__PIGEON.daily.round.remaining(performance.now())})));assert.equal(await page.evaluate(()=>window.__PIGEON.daily.phase),'running');
+  // Compose the real landmark from the assigned starting roof; no position teleport.
+  await page.evaluate(()=>{
+    const c=window.__PIGEON;let target;c.engine.scene.traverse(o=>{if(o.userData.landmarkKey===c.daily.definition.key)target=o;});
+    target.updateWorldMatrix(true,true);let box;
+    target.traverse(o=>{if(!o.isMesh)return;o.geometry.computeBoundingBox();const b=o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);if(box)box.union(b);else box=b;});
+    const x=(box.min.x+box.max.x)/2,y=box.min.y+(box.max.y-box.min.y)*.65,z=(box.min.z+box.max.z)/2;
+    const dx=x-c.pos.x,dy=y-(c.pos.y+.55),dz=z-c.pos.z;c.yaw=Math.atan2(-dx,-dz);c.pitch=Math.atan2(-dy,Math.hypot(dx,dz));
+  });
+  await page.waitForTimeout(300);await page.screenshot({path:`.cache/pigeon-daily/riddle-${day}.png`});await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>window.__PIGEON.daily.phase==='result'||window.__PIGEON.daily.round.attempts>=2);
+  console.log('JUDGED',await page.evaluate(()=>({phase:window.__PIGEON.daily.phase,status:window.__PIGEON.daily.round.status,message:document.querySelector('.daily-feedback').textContent})));
+  assert.equal(await page.evaluate(()=>window.__PIGEON.daily.round.status),'won');await page.waitForFunction(()=>!window.__PIGEON.busy);assert.equal(await page.locator('.pigeon-welcome').isVisible(),false);
+  await page.screenshot({path:`.cache/pigeon-daily/result-${day}.png`});
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(window.__PIGEON.daily.storageKey())).status),'won');
+ }
+ // Practice timeout must not overwrite the first daily win.
+ await page.locator('.daily-retry').click();await page.waitForFunction(()=>window.__PIGEON.daily.phase==='ready');await page.locator('.pigeon-daily-start').click();
+ assert(await page.evaluate(()=>window.__PIGEON.daily.round.practice));
+ await page.evaluate(()=>{const c=window.__PIGEON;c.enterPhoto();c.daily.round.deadline=performance.now()-1;c.daily.tick();});
+ assert.equal(await page.evaluate(()=>window.__PIGEON.daily.round.status),'lost');assert.equal(await page.evaluate(()=>window.__PIGEON.photo),false);
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(window.__PIGEON.daily.storageKey())).status),'won');
+ await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.__PIGEON?.sceneReady);assert.equal(await page.evaluate(()=>window.__PIGEON.daily.saved.status),'won');
+ await page.locator('.pigeon-album-button').click();await page.waitForSelector('.pigeon-photos article');assert.equal(await page.locator('.pigeon-photos article').count(),Number(process.env.PIGEON_DAILY_LAST_DAY||30)-27);
+ assert.equal(errors.length,0);console.log('DAILY SMOKE PASSED: targets, wrong shot, pause/photo clocks, practice timeout, persistence, album');
+}finally{await browser.close();}
