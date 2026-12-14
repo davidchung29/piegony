@@ -1,0 +1,11 @@
+{
+  "diagnostics": [
+    "WARNING[w265302068]: min_level, max_level and non_existent_levels do not match S3DB levels",
+    "WARNING[w395457624]: min_height exceeds building (part) height without roof",
+    "ERROR: polygon must not not have duplicate points",
+    "ERROR: polygon must not not have duplicate points",
+    "ERROR[n561042188]: polygon must not not have duplicate points",
+    "ERROR[w1226361709]: polygon must not not have duplicate points"
+  ],
+  "note": "OSM2World skips malformed source geometry; these messages are retained for review."
+}

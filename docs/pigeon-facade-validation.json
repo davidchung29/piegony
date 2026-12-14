@@ -1,0 +1,50 @@
+{
+  "readyMs": 3006,
+  "audit": {
+    "samples": 224,
+    "mismatches": [],
+    "spawn": {
+      "x": -1219.5815771716427,
+      "y": 443.26001220703125,
+      "z": 3854.0687520810425,
+      "yaw": 0,
+      "landmark": "empireState"
+    },
+    "street": {
+      "x": -1730.2349329447359,
+      "z": 3609.2051999994464,
+      "y": 0
+    },
+    "landed": {
+      "y": 0,
+      "grounded": true
+    },
+    "triangles": 157685
+  },
+  "perf": {
+    "loadMs": 855.2000000476837,
+    "surfaceLayers": {
+      "surfaceVertices": 18393,
+      "markingVertices": 9222
+    },
+    "logDepth": true,
+    "streetProps": 66,
+    "nyc": {
+      "records": 2283,
+      "measuredRecords": 1877,
+      "chunks": 29
+    },
+    "drawCalls": 108,
+    "triangles": 294742
+  },
+  "frameTime": {
+    "median": 16.700000047683716,
+    "p95": 17.5
+  },
+  "errors": [],
+  "failed": [],
+  "remote": [],
+  "unitTests": 39,
+  "method": "Production Chrome/Metal, balanced 1440x900, 120 presented frames with first five excluded. Visual inspections from flight and street cameras; not an exhaustive temporal flicker or cross-device test.",
+  "facadeLimit": "Recorded facade modules, blank walls and frontage; not surveyed individual windows."
+}

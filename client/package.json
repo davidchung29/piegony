@@ -10,7 +10,8 @@
     "fetch": "node tools/pipeline/fetch.mjs",
     "compile": "node --max-old-space-size=24576 tools/pipeline/compile.mjs",
     "shot": "node tools/shot.mjs",
-    "preview": "vite preview --host 127.0.0.1 --port 5219 --strictPort"
+    "preview": "vite preview --host 127.0.0.1 --port 5219 --strictPort",
+    "build:midtown": "vite build --mode midtown && node tools/package-midtown.mjs"
   },
   "keywords": [],
   "author": "",
@@ -20,7 +21,8 @@
     "@dgreenheck/ez-tree": "^1.1.0",
     "earcut": "^3.2.3",
     "pngjs": "^7.0.0",
-    "three": "^0.185.1"
+    "three": "^0.185.1",
+    "three-mesh-bvh": "^0.9.8"
   },
   "devDependencies": {
     "puppeteer-core": "^25.3.0",

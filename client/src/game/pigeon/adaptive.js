@@ -20,7 +20,7 @@ export function attachPerformance(controller) {
   const maxScale=()=>Math.min(devicePixelRatio,1,Math.sqrt(1920*1080/(innerWidth*innerHeight)));
   const max=maxScale(),initial=Math.min(e.renderer.getPixelRatio(),max);
   const budget=new ResolutionBudget(initial,Math.min(.55,max),max);
-  function resize(scale){e.renderer.setPixelRatio(scale);e.composer.setPixelRatio(scale);e.grade.uniforms.uTexel.value.set(1/(innerWidth*scale),1/(innerHeight*scale));e.resetTemporal?.();}
+  function resize(scale){if(e.setResolution){e.setResolution(scale);return;}e.renderer.setPixelRatio(scale);e.composer.setPixelRatio(scale);e.grade.uniforms.uTexel.value.set(1/(innerWidth*scale),1/(innerHeight*scale));e.resetTemporal?.();}
   if(enabled)resize(initial);
   const priorNap=e.idleNap;
   e.idleNap=()=>document.hidden?250:controller.sceneReady&&(controller.album||controller.paused)&&!controller.busy?80:(priorNap?.()||0);

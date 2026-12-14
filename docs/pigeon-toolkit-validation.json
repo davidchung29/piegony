@@ -1,0 +1,49 @@
+{
+  "readyMs": 2348,
+  "audit": {
+    "samples": 224,
+    "mismatches": [],
+    "spawn": {
+      "x": -1219.5815771716427,
+      "y": 443.26001220703125,
+      "z": 3854.0687520810425,
+      "yaw": 0,
+      "landmark": "empireState"
+    },
+    "street": {
+      "x": -1730.2349329447359,
+      "z": 3609.2051999994464,
+      "y": 0
+    },
+    "landed": {
+      "y": 0,
+      "grounded": true
+    },
+    "triangles": 157685
+  },
+  "perf": {
+    "loadMs": 753.8999998569489,
+    "streetProps": 66,
+    "nyc": {
+      "records": 2283,
+      "measuredRecords": 1877,
+      "chunks": 29
+    },
+    "drawCalls": 108,
+    "triangles": 294742
+  },
+  "frameTime": {
+    "median": 16.700000047683716,
+    "p95": 17.300000190734863
+  },
+  "errors": [],
+  "failed": [],
+  "remote": [],
+  "method": "Production preview, local headless Chrome with Metal, balanced preset, 1440x900. 120 presented frames, first five excluded. Not a cross-device performance guarantee.",
+  "unitTests": 37,
+  "limitations": [
+    "Bounded Midtown scene; flat ground datum.",
+    "Historical DoITT roof levels and classified fa\u00e7ade styles from existing Valdrada data.",
+    "ESB retains OSM geometry; full-city backend unchanged."
+  ]
+}

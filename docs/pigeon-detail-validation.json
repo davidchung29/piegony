@@ -1,0 +1,38 @@
+{
+  "readyMs": 2390,
+  "audit": {
+    "samples": 224,
+    "mismatches": [],
+    "spawn": {
+      "x": -1219.5815771716427,
+      "y": 443.26001220703125,
+      "z": 3854.0687520810425,
+      "yaw": 0,
+      "landmark": "empireState"
+    },
+    "street": {
+      "x": -1730.2349329447359,
+      "z": 3609.2051999994464,
+      "y": 0
+    },
+    "landed": {
+      "y": 0,
+      "grounded": true
+    },
+    "triangles": 77108
+  },
+  "perf": {
+    "loadMs": 766.5999999046326,
+    "streetProps": 66,
+    "drawCalls": 71,
+    "triangles": 178454
+  },
+  "frameTime": {
+    "median": 16.699999809265137,
+    "p95": 17.5
+  },
+  "errors": [],
+  "failed": [],
+  "remote": [],
+  "method": "Production preview, headless Chrome with Metal, 1440x900, balanced quality, shared local Mac. 120 presented frames during free flight; first five excluded from percentiles. Checks: 224 visible-mesh/collision samples, fall from ESB height to street, keyboard flight, first-person photo freeze/capture, and album persistence after reload. Local measurements, not a cross-device guarantee."
+}

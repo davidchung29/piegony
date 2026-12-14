@@ -1,0 +1,23 @@
+{
+  "generator": "OSM2World 0.4.0",
+  "source": "https://api.openstreetmap.org/api/0.6/map?bbox=-73.992,40.744,-73.98,40.752",
+  "sourceLicense": "ODbL-1.0",
+  "attribution": "\u00a9 OpenStreetMap contributors",
+  "bbox": [
+    -73.992,
+    40.744,
+    -73.98,
+    40.752
+  ],
+  "origin": {
+    "lon": -73.986,
+    "lat": 40.748000000000005
+  },
+  "generatedAt": "2026-12-06T21:48:38.228961+00:00",
+  "sourceSha256": "6fc21439ab1ed135042237d9858c46f1574761dbb64ef008a0d1f1331d333f0e",
+  "glbSha256": "f855519e41476e198674fc01cecccbddceee20b944b3baca08c38780906bfb8f",
+  "lod": 2,
+  "ways": 2804,
+  "relations": 31,
+  "notes": "Finite Midtown prototype. Incomplete boundary relations and street furniture omitted. Flat generated terrain. OSM heights may be estimated by converter."
+}

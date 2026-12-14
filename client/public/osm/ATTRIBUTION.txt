@@ -1,0 +1,5 @@
+Map data © OpenStreetMap contributors, ODbL 1.0.
+https://www.openstreetmap.org/copyright
+Source extract: midtown.osm (included).
+Converted using OSM2World 0.4.0, LGPL: https://osm2world.org/
+No downloaded texture pack used.

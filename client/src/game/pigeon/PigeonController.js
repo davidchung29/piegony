@@ -9,8 +9,8 @@ import { DailyHunt } from './DailyHunt.js';
 import { unproject } from '../../shared/geo.js';
 
 export class PigeonController {
-  constructor({engine,streamer},spawn) {
-    this.engine=engine;this.world=pigeonWorld(streamer);this.spawn={...spawn};
+  constructor({engine,streamer,world,capabilities={}},spawn) {
+    this.engine=engine;this.world=world||pigeonWorld(streamer);this.spawn={...spawn};
     this.physics=new PigeonPhysics(spawn);this.pos=new THREE.Vector3(spawn.x,spawn.y,spawn.z);this.vel=new THREE.Vector3();
     this.yaw=spawn.yaw||0;this.pitch=.22;this.keys=new Set();this.accumulator=0;this.time=0;this.ready=false;this.sceneReady=false;this.loadingSince=performance.now();
     this.mode='daily';this.photo=false;this.busy=false;this.paused=true;this.album=false;this.cameraReady=false;this.urls=[];
@@ -29,13 +29,13 @@ export class PigeonController {
     this.engine.onPresented=()=>this.presented();
     const light=new URL(location.href); for(const [key,value] of Object.entries({nodress:1,tw:0,hero:0,near:350,pr:.8,pc26:0}))light.searchParams.set(key,value);
     this.ui.querySelector('.pigeon-light').href=light.href;
-    this.ui.querySelector('.pigeon-start').onclick=()=>{if(this.daily.phase!=='running')this.mode='free';void this.start();};
+    this.ui.querySelector('.pigeon-start').onclick=()=>{if(this.daily?.phase!=='running')this.mode='free';void this.start();};
     this.ui.querySelector('.pigeon-album-button').onclick=()=>this.openAlbum();
     this.ui.querySelector('.pigeon-close').onclick=()=>this.closeAlbum();
     engine.renderer.domElement.addEventListener('click',()=>{
-      if(this.album||this.busy||this.daily.dialog.open||!this.paused)return;
-      if(this.mode==='free'||this.daily.phase==='running')void this.start();
-      else if(this.daily.phase==='ready')void this.daily.begin();
+      if(this.album||this.busy||this.daily?.dialog.open||!this.paused)return;
+      if(this.mode==='free'||this.daily?.phase==='running')void this.start();
+      else if(this.daily?.phase==='ready')void this.daily.begin();
       else void this.daily.startDefault();
     },{signal});
     addEventListener('keydown',e=>this.key(e),{signal});
@@ -49,7 +49,8 @@ export class PigeonController {
     const quality=this.ui.querySelector('.pigeon-quality');quality.value=new URLSearchParams(location.search).get('pquality')||'performance';
     quality.onchange=()=>{const url=new URL(location.href);url.searchParams.set('pquality',quality.value);location.assign(url.href);};
     this.stopPerformance=attachPerformance(this);
-    this.daily=new DailyHunt(this,streamer);
+    this.daily=capabilities.daily===false?null:new DailyHunt(this,streamer);
+    if(!this.daily)this.mode='free';
     this.hudAt=0;
     window.__PIGEON=this;
   }
@@ -79,7 +80,7 @@ export class PigeonController {
     if(e.code==='Enter'||e.code==='NumpadEnter'){
       if(this.busy)return;
       if(this.photo){void this.capture();return;}
-      if(this.daily.phase==='running'){if(this.frozen){this.toast('Resume the hunt to take a photo.');return;}this.enterPhoto();this.update(0);void this.capture();return;}
+      if(this.daily?.phase==='running'){if(this.frozen){this.toast('Resume the hunt to take a photo.');return;}this.enterPhoto();this.update(0);void this.capture();return;}
       this.toast('Press P to compose, then Enter to take a photo.');return;
     }
     if(this.frozen)return;
@@ -92,7 +93,7 @@ export class PigeonController {
     this.busy=true;
     let submission;
     try{
-      submission=this.daily.submit();
+      submission=this.daily?.submit();
       if(submission?.expired){this.exitPhoto();this.pause();this.toast('Time is up — this photo was not submitted.');return;}
       const verdict=submission?(submission.accepted?'Correct! Photo taken.':'Photo taken — not accepted. '+submission.message):'Photo taken.';
       this.ui.classList.remove('pigeon-shutter');void this.ui.offsetWidth;this.ui.classList.add('pigeon-shutter');
@@ -100,12 +101,12 @@ export class PigeonController {
       const image=await this.engine.capture('image/png');
       const blob=await creditedPhoto(image,submission?.stamp);
       await savePhoto({id:crypto.randomUUID(),created:Date.now(),position:{...this.physics.pos},yaw:this.yaw,pitch:this.pitch,blob,challenge:submission?.stamp});
-      this.exitPhoto();if(this.daily.phase==='result')this.pause();
+      this.exitPhoto();if(this.daily?.phase==='result')this.pause();
       this.toast(verdict+' Saved to your album.');
     }catch(error){
       console.error('Photo failed',error);
       this.toast(submission?.accepted?'Correct answer counted, but saving the photo failed.':submission?'Photo judged, but saving failed. Try again.':'Could not take the photo. Press Enter to retry.');
-      if(submission){this.exitPhoto();if(this.daily.phase==='result')this.pause();}
+      if(submission){this.exitPhoto();if(this.daily?.phase==='result')this.pause();}
     }finally{this.busy=false;}
   }
   reset(){Object.assign(this.physics.pos,this.spawn);Object.assign(this.physics.vel,{x:0,y:0,z:0});this.physics.grounded=false;this.physics.wasSpace=false;this.physics.hold=0;this.physics.state='falling';this.keys.clear();this.ready=false;this.cameraReady=false;this.engine.resetTemporal?.();this.toast('Back to your starting perch.');}
@@ -171,5 +172,5 @@ export class PigeonController {
     return this.pos;
   }
   speedText(){return `${Math.hypot(this.vel.x,this.vel.z).toFixed(1)} m/s`;}
-  dispose(){this.daily.dispose();this.stopPerformance?.();this.engine.onPresented=null;this.abort.abort();clearTimeout(this.toastTimer);this.revokeUrls();this.ui.remove();this.engine.scene.remove(this.avatar);this.avatar.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});document.body.classList.remove('pigeon-game');}
+  dispose(){this.daily?.dispose();this.stopPerformance?.();this.engine.onPresented=null;this.abort.abort();clearTimeout(this.toastTimer);this.revokeUrls();this.ui.remove();this.engine.scene.remove(this.avatar);this.avatar.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});document.body.classList.remove('pigeon-game');}
 }

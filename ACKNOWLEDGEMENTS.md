@@ -142,3 +142,7 @@ synthetic data for object detection in urban streetscapes.* arXiv:2409.03022, 20
 <https://arxiv.org/abs/2409.03022>
 
 To cite Valdrada itself, use [CITATION.cff](CITATION.cff).
+
+## Campus toolkit adaptation for Pigeony
+
+Adapted lighting, atmospheric fog, sky, and tree prototype code from Stanford Simulator's MIT-licensed campus-toolkit, copyright (c) 2026 Stanford Simulator contributors. Source: https://stanfordsimulator.com/skill/campus-toolkit.zip . License retained in `client/src/game/osm/toolkit/LICENSE`. No Stanford campus world data or landmark models are included. Midtown building records and measured roof overlays come from the existing Valdrada dataset; its upstream data credits remain applicable.

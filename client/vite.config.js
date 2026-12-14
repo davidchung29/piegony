@@ -16,7 +16,8 @@ if (process.env.NYC_NOHMR === '1') {
 // Valdrada is the main project. The procedural NYC building generator that
 // lives one directory up (../src: materials, batcher, kit, building modules) is
 // a SUBPROJECT consumed through the `@nyc` alias — see src/world/nycDress.js.
-export default defineConfig({
+export default defineConfig(({mode}) => ({
+  publicDir: mode === "midtown" ? false : "public",
   base: './',
   resolve: {
     alias: { '@nyc': path.resolve(here, '../src') },
@@ -38,5 +39,5 @@ export default defineConfig({
     forwardConsole: process.env.NYC_NOHMR === '1' ? false : undefined,
     fs: { allow: [path.resolve(here, '..')] },
   },
-  build: { chunkSizeWarningLimit: 1200, rollupOptions: { input: { city: path.resolve(here, 'index.html'), pigeon: path.resolve(here, 'pigeon.html') } } },
-});
+  build: mode === "midtown" ? { outDir: "dist-midtown", rollupOptions: { input: path.resolve(here, "pigeon-osm.html") } } : { chunkSizeWarningLimit: 1200, rollupOptions: { input: { city: path.resolve(here, 'index.html'), pigeon: path.resolve(here, 'pigeon.html'), osm: path.resolve(here, 'pigeon-osm.html') } } },
+}));

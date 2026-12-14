@@ -1,0 +1,37 @@
+{
+  "readyMs": 1211,
+  "audit": {
+    "samples": 224,
+    "mismatches": [],
+    "spawn": {
+      "x": -1219.5815771716427,
+      "y": 443.26001220703125,
+      "z": 3854.0687520810425,
+      "yaw": 0,
+      "landmark": "empireState"
+    },
+    "street": {
+      "x": -1730.2349329447359,
+      "z": 3609.2051999994464,
+      "y": 0
+    },
+    "landed": {
+      "y": 0,
+      "grounded": true
+    },
+    "triangles": 71268
+  },
+  "perf": {
+    "loadMs": 270.10000014305115,
+    "drawCalls": 31,
+    "triangles": 83148
+  },
+  "frameTime": {
+    "median": 16.700000047683716,
+    "p95": 17.59999990463257
+  },
+  "errors": [],
+  "failed": [],
+  "remote": [],
+  "method": "Production preview, headless Chrome with Metal, 1440x900, shared local Mac. 120 presented frames during free flight; first five excluded from frame percentiles. Local server/cache conditions; not a cross-device guarantee."
+}

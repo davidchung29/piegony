@@ -17,8 +17,10 @@
   "scripts": {
     "dev": "npm --prefix client run dev -- --open /pigeon.html",
     "build": "npm --prefix client run build",
-    "test:pigeon": "node --test client/src/game/pigeon/*.test.js",
+    "test:pigeon": "node --test client/src/game/pigeon/*.test.js client/src/game/osm/*.test.js",
     "assets": "python3 tools/pigeon-assets.py",
-    "play": "npm --prefix client run preview"
+    "play": "npm --prefix client run preview",
+    "assets:osm": "python3 tools/pigeon-osm-assets.py",
+    "assets:nyc": "node tools/pigeon-valdrada.mjs"
   }
 }
