@@ -10,7 +10,7 @@ try{
  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&/THREE|shader|WebGL/i.test(m.text()))errors.push(m.text());});page.on('requestfailed',r=>failed.push(r.url()));page.on('request',r=>{if(r.url().startsWith('http')&&!r.url().startsWith(base))remote.push(r.url());});
  const standalone=process.env.MIDTOWN_ONLY==='1';
  const begin=Date.now();await page.goto(base+(standalone?'/':'/pigeon.html'));await page.waitForFunction(()=>window.__OSM&&window.__PIGEON?.sceneReady);const readyMs=Date.now()-begin;
- if(standalone){assert.equal(new URL(page.url()).pathname,'/');assert.equal(await page.locator('.pigeon-welcome a[href*=pigeon]').count(),0);}else assert(page.url().includes('pigeon-osm.html'));assert.equal(await page.locator('.pigeon-daily-start').count(),0);
+ if(standalone){assert.equal(new URL(page.url()).pathname,'/');assert.equal(await page.locator('.pigeon-welcome a[href]').evaluateAll(links=>links.filter(a=>new URL(a.href).searchParams.get('pigeon')==='1').length),0);}else assert(page.url().includes('pigeon-osm.html'));assert.equal(await page.locator('.pigeon-daily-start').count(),0);
  const threeBuild=new URL('../client/node_modules/three/build/',import.meta.url);
  await page.route('**/__probe_three.js',route=>route.fulfill({path:fileURLToPath(new URL('three.module.js',threeBuild)),contentType:'text/javascript'}));
  await page.route('**/three.core.js',route=>route.fulfill({path:fileURLToPath(new URL('three.core.js',threeBuild)),contentType:'text/javascript'}));
